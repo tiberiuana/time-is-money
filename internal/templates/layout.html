@@ -1,0 +1,19 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{{if .Title}}{{.Title}} - {{end}}Time is Money</title>
+    <link rel="stylesheet" href="/assets/css/tabler.min.css">
+    <link rel="stylesheet" href="/assets/css/tabler-icons.min.css">
+    <script defer src="/assets/js/alpine.min.js"></script>
+  </head>
+  <body class="d-flex flex-column">
+    <div class="page">
+      {{template "content" .}}
+    </div>
+    <script src="/assets/js/tabler.min.js"></script>
+  </body>
+</html>
+{{end}}
