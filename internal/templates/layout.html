@@ -5,15 +5,48 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>{{if .Title}}{{.Title}} - {{end}}Time is Money</title>
-    <link rel="stylesheet" href="/assets/css/tabler.min.css">
+    <link rel="stylesheet" href="/assets/lib/tabler/tabler.min.css">
     <link rel="stylesheet" href="/assets/css/tabler-icons.min.css">
     <script defer src="/assets/js/alpine.min.js"></script>
   </head>
   <body class="d-flex flex-column">
     <div class="page">
-      {{template "content" .}}
+      <header class="navbar navbar-expand-md d-print-none">
+        <div class="container-xl">
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-menu">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+          <a href="/" class="navbar-brand navbar-brand-autodark d-none-navbar-horizontal pe-0 pe-md-3">
+            <i class="ti ti-clock-dollar fs-1 me-2"></i>
+            Time is Money
+          </a>
+          <div class="collapse navbar-collapse" id="navbar-menu">
+            <ul class="navbar-nav">
+              <li class="nav-item{{if eq .ActiveNav "home"}} active{{end}}">
+                <a class="nav-link" href="/home">
+                  <span class="nav-link-icon"><i class="ti ti-home"></i></span>
+                  <span class="nav-link-title">Home</span>
+                </a>
+              </li>
+              <li class="nav-item{{if eq .ActiveNav "test"}} active{{end}}">
+                <a class="nav-link" href="/test">
+                  <span class="nav-link-icon"><i class="ti ti-test-pipe"></i></span>
+                  <span class="nav-link-title">Test</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </header>
+      <div class="page-wrapper">
+        <div class="page-body">
+          <div class="container-xl">
+            {{template "content" .}}
+          </div>
+        </div>
+      </div>
     </div>
-    <script src="/assets/js/tabler.min.js"></script>
+    <script src="/assets/lib/tabler/tabler.min.js"></script>
   </body>
 </html>
 {{end}}

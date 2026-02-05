@@ -15,47 +15,12 @@
 
 ## Architecture Overview
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      Single Executable                       │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │   Tabler    │  │  Alpine.js  │  │   Tabler Icons      │  │
-│  │   CSS/JS    │  │             │  │   (SVG sprites)     │  │
-│  └─────────────┴──┴─────────────┴──┴─────────────────────┘  │
-│                     Embedded Assets                          │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────────┐│
-│  │              Go HTTP Handlers (html/template)           ││
-│  │  • Page handlers (dashboard, timeline, accounts, etc.)  ││
-│  │  • HTMX partial handlers for dynamic updates            ││
-│  │  • Form submission handlers                             ││
-│  └─────────────────────────────────────────────────────────┘│
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────────┐│
-│  │                 Pocketbase Core                         ││
-│  │  • Collections (data model)                             ││
-│  │  • Authentication (email/password)                      ││
-│  │  • Real-time SSE subscriptions                          ││
-│  │  • Record hooks (validation, side effects)              ││
-│  │  • Admin UI (separate route)                            ││
-│  └─────────────────────────────────────────────────────────┘│
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────────┐│
-│  │                    SQLite Database                      ││
-│  └─────────────────────────────────────────────────────────┘│
-└─────────────────────────────────────────────────────────────┘
-```
+Single executable containing:
 
-### Request Flow
-
-1. User requests a page (e.g., `/dashboard`)
-2. Go handler authenticates via Pocketbase session
-3. Handler queries Pocketbase collections
-4. Handler renders HTML template with data
-5. Browser receives full HTML page
-6. Alpine.js initializes interactive components
-7. SSE connection established for real-time updates
+- **Embedded Assets**: Tabler CSS/JS, Alpine.js, Tabler Icons (SVG sprites)
+- **Go HTTP Handlers** (html/template): Page handlers, HTMX partial handlers, form submission handlers
+- **Pocketbase Core**: Collections (data model), authentication (email/password), real-time SSE subscriptions, record hooks (validation, side effects), admin UI
+- **SQLite Database**: Managed by Pocketbase
 
 ---
 
@@ -128,7 +93,7 @@ Standard Pocketbase users collection with email/password authentication.
 | team | relation | → teams, required |
 | code | text | Required (e.g., "EUR", "AAPL", "BTC") |
 | name | text | Display name (e.g., "Euro", "Apple Inc.") |
-| symbol | text | Optional (e.g., "€", "$") |
+| symbol | text | Optional (e.g., "€"hrough , "$") |
 | decimals | number | Default 2, range 0-8 |
 | type | select | "currency", "stock", "crypto", "other" |
 | created | datetime | Auto |
@@ -174,7 +139,7 @@ Standard Pocketbase users collection with email/password authentication.
 | id | string | PK |
 | team | relation | → teams, required |
 | kind | select | "transaction", "balance_assertion", "exchange_rate", "event" |
-| date | datetime | Required, stored in team timezone |
+| date | datetime | Required, storadd a mention in AGENTS.md to respect this document's data modeed in team timezone |
 | account | relation | → accounts, required for transaction/balance_assertion |
 | amount | number | uint64, required for transaction/balance_assertion/exchange_rate |
 | commodity | relation | → commodities, required for transaction/balance_assertion |
@@ -232,17 +197,7 @@ Standard Pocketbase users collection with email/password authentication.
 
 ### Email/Password Authentication
 
-Use Pocketbase's built-in auth with these settings:
-
-```go
-// In main.go or app setup
-app.Settings().Meta.AppName = "Time-is-Money"
-app.Settings().Meta.AppUrl = "https://your-domain.com"
-
-// Email verification required
-usersCollection.Options.RequireEmail = true
-usersCollection.Options.MinPasswordLength = 8
-```
+Use Pocketbase's built-in auth.
 
 ### Session Handling
 
@@ -373,9 +328,10 @@ For entries without time (most cases):
 ### Storage Format
 
 ```go
-type MonetaryAmount struct {
+type Amount struct {
     Value    uint64 // Smallest unit
     Decimals uint8  // From commodity
+    Symbol string // commodity name
 }
 
 // Convert from user input
@@ -584,29 +540,6 @@ collection.ViewRule = types.Pointer("team.team_members_via_team.user.id = @reque
 
 ### Page Templates
 
-```
-internal/templates/
-├── layout.html          # Base layout with sidebar
-├── components/
-│   ├── sidebar.html     # Account list, grouped by institution
-│   ├── timeline.html    # Timeline component
-│   ├── entry-row.html   # Single entry display
-│   ├── entry-form.html  # Entry create/edit form
-│   ├── modal.html       # Modal wrapper
-│   └── ...
-├── pages/
-│   ├── login.html
-│   ├── register.html
-│   ├── dashboard.html
-│   ├── timeline.html
-│   ├── account.html
-│   ├── settings.html
-│   └── ...
-└── partials/            # HTMX partial responses
-    ├── entry.html
-    ├── expectation.html
-    └── ...
-```
 
 ### Layout Structure
 
@@ -986,6 +919,8 @@ migrate-up:
 
 ### Asset Embedding
 
+Embed in the executable everything under /assets.
+
 ```go
 // assets/embed.go
 package assets
@@ -1009,11 +944,17 @@ var Files embed.FS
 
 ### Integration Tests
 
+Write at least one integration test for every API endpoint and page, to test the happy flow (no major problems and it loads).
+
 - Full request/response cycles for each handler
 - SSE subscription and event delivery
 - Multi-user concurrent access
 
 ### Test Data
+
+Write a script that initializes a new database instance with several instances of each collection. Take a scale parameter (1x, 10x, 100x, 1000x) that allows creating a small instance or load testing with a lot of data. Use static data, to ensure each deployment looks exactly the same.
+Call the script in a `just` command, so that it can be easily executed by CI/CD when deploying a new test environment.
+It should be possible to deploy a new environment, call this command, and have a full realistic app to log in to with a few given test accounts.
 
 ```go
 func seedTestData(app *pocketbase.PocketBase) {
@@ -1021,6 +962,7 @@ func seedTestData(app *pocketbase.PocketBase) {
     // Used for development and integration tests
 }
 ```
+
 
 ---
 

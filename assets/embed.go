@@ -5,7 +5,7 @@ import (
 	"io/fs"
 )
 
-//go:embed css js fonts
+//go:embed css js fonts lib
 var embedded embed.FS
 
 // PublicFS returns the embedded static assets filesystem.
