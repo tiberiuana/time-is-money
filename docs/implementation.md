@@ -33,7 +33,7 @@ All monetary amounts are stored as `uint64` representing the smallest useful uni
 - BTC: satoshis (8 decimal places) → 0.00000001 BTC stored as `1`
 - Custom commodities: default to 2 decimal places
 
-Each commodity record stores its `decimals` field to enable proper display conversion.
+Commodity codes (e.g., "EUR", "USD", "BTC") are stored as plain strings throughout the system (in entries, accounts, teams). The `commodities` collection provides **optional** extended definitions for commodities that need custom configuration (decimals, display name, etc.).
 
 ### Collections Schema
 
@@ -54,7 +54,7 @@ Standard Pocketbase users collection with email/password authentication.
 |-------|------|-------|
 | id | string | PK |
 | name | text | Required |
-| base_currency | relation | → commodities, required |
+| base_currency | text | a commodity code, required |
 | timezone | text | IANA timezone (e.g., "Europe/Berlin") |
 | created | datetime | Auto |
 | updated | datetime | Auto |
@@ -87,18 +87,31 @@ Standard Pocketbase users collection with email/password authentication.
 
 #### `commodities`
 
+Optional extended definitions for commodities. Commodities without a definition default to currency behavior (2 decimals, code as name).
+
 | Field | Type | Notes |
 |-------|------|-------|
 | id | string | PK |
-| team | relation | → teams, required |
+| team | relation | → teams, **nullable** (null = system-wide commodity) |
 | code | text | Required (e.g., "EUR", "AAPL", "BTC") |
 | name | text | Display name (e.g., "Euro", "Apple Inc.") |
-| symbol | text | Optional (e.g., "€"hrough , "$") |
+| symbol | text | Optional (e.g., "€", "$") |
 | decimals | number | Default 2, range 0-8 |
 | type | select | "currency", "stock", "crypto", "other" |
 | created | datetime | Auto |
 
-**Unique constraint**: (team, code)
+**Unique constraint**: (team, code) - where team can be null
+
+**Visibility rules**:
+- System commodities (team = null): visible to all teams, managed by admins
+- Team commodities (team = X): visible only to team X
+- A team cannot create a commodity with a code that already exists as a system commodity
+
+**Examples of system commodities**: BTC (8 decimals, "Bitcoin"), ETH (18 decimals, "Ethereum")
+
+**Commodity resolution**: When displaying or calculating with a commodity code:
+1. Look up in commodities table (system first, then team-specific)
+2. If not found, treat as default currency (2 decimals, code as name, type "currency")
 
 #### `accounts`
 
@@ -109,8 +122,8 @@ Standard Pocketbase users collection with email/password authentication.
 | name | text | Required |
 | type | select | "checking", "savings", "credit_card", "loan", "mortgage", "investment", "wallet", "custom" |
 | institution | text | Optional |
-| primary_currency | relation | → commodities, required |
-| allowed_currencies | relation[] | → commodities, null = any allowed |
+| primary_currency | text | Commodity code (e.g., "EUR"), required |
+| allowed_currencies | text[] | Commodity codes, null = any allowed |
 | is_asset | bool | Default true |
 | is_archived | bool | Default false |
 | sort_order | number | For manual ordering |
@@ -134,51 +147,27 @@ Standard Pocketbase users collection with email/password authentication.
 
 #### `entries`
 
+A unified table for both actual entries and expectations. Expectations have `is_expectation = true` and use additional fields for tracking status and recurrence.
+
 | Field | Type | Notes |
 |-------|------|-------|
 | id | string | PK |
 | team | relation | → teams, required |
+| is_expectation | bool | Default false. True for expected/planned entries |
 | kind | select | "transaction", "balance_assertion", "exchange_rate", "event" |
-| date | datetime | Required, storadd a mention in AGENTS.md to respect this document's data modeed in team timezone |
+| date | datetime | Required, stored in team timezone |
 | account | relation | → accounts, required for transaction/balance_assertion |
 | amount | number | uint64, required for transaction/balance_assertion/exchange_rate |
-| commodity | relation | → commodities, required for transaction/balance_assertion |
-| from_commodity | relation | → commodities, for exchange_rate |
-| to_commodity | relation | → commodities, for exchange_rate |
+| commodity | text | Commodity code, required for transaction/balance_assertion |
+| from_commodity | text | Commodity code, for exchange_rate |
+| to_commodity | text | Commodity code, for exchange_rate |
 | rate | number | uint64, for exchange_rate (to_commodity per 1 from_commodity) |
 | payee | text | Optional, for transactions |
 | description | text | Optional |
 | tags | relation[] | → tags |
 | linked_entry | relation | → entries, for transfer pairs |
-| matched_expectation | relation | → expectations |
-| created_by | relation | → users |
-| created | datetime | Auto |
-| updated | datetime | Auto |
-
-**Indexes**:
-- (team, date) for timeline queries
-- (team, account, date) for account views
-- (team, account, commodity, date) for balance calculations
-
-#### `expectations`
-
-| Field | Type | Notes |
-|-------|------|-------|
-| id | string | PK |
-| team | relation | → teams, required |
-| kind | select | "transaction", "balance_assertion", "exchange_rate", "event" |
-| date | datetime | Required, stored in team timezone |
-| account | relation | → accounts |
-| amount | number | uint64 |
-| commodity | relation | → commodities |
-| from_commodity | relation | → commodities |
-| to_commodity | relation | → commodities |
-| rate | number | uint64 |
-| payee | text | Optional |
-| description | text | Optional |
-| tags | relation[] | → tags |
-| status | select | "pending", "overdue", "matched", "ignored" |
-| matched_entry | relation | → entries |
+| matched_entry | relation | → entries, links expectation ↔ actual entry |
+| status | select | "pending", "overdue", "matched", "ignored" (only for expectations) |
 | series_id | text | Groups recurring expectations |
 | recurrence_rule | text | RRULE string (RFC 5545) |
 | recurrence_end | datetime | When to stop generating |
@@ -188,7 +177,9 @@ Standard Pocketbase users collection with email/password authentication.
 
 **Indexes**:
 - (team, date) for timeline queries
-- (team, status) for overdue filtering
+- (team, account, date) for account views
+- (team, account, commodity, date) for balance calculations
+- (team, is_expectation, status) for filtering expectations by status
 - (series_id) for recurring series operations
 
 ---
@@ -325,13 +316,78 @@ For entries without time (most cases):
 
 ## Monetary Calculations
 
+### Commodity Map
+
+Load a combined map of system and team commodities for use throughout the application:
+
+```go
+// Commodity holds resolved commodity information
+type Commodity struct {
+    Code     string
+    Name     string
+    Symbol   string
+    Decimals uint8
+    Type     string // "currency", "stock", "crypto", "other"
+}
+
+// DefaultCommodity returns fallback for unknown codes
+func DefaultCommodity(code string) Commodity {
+    return Commodity{
+        Code:     code,
+        Name:     code,
+        Symbol:   code,
+        Decimals: 2,
+        Type:     "currency",
+    }
+}
+
+// LoadCommodityMap loads system + team commodities into a map
+func LoadCommodityMap(app *pocketbase.PocketBase, teamID string) (map[string]Commodity, error) {
+    result := make(map[string]Commodity)
+
+    // Load system commodities (team = null)
+    systemRecords, err := app.Dao().FindRecordsByExpr("commodities",
+        dbx.HashExp{"team": nil},
+    )
+    if err != nil {
+        return nil, err
+    }
+    for _, r := range systemRecords {
+        result[r.GetString("code")] = commodityFromRecord(r)
+    }
+
+    // Load team commodities (override system if same code - but validation prevents this)
+    if teamID != "" {
+        teamRecords, err := app.Dao().FindRecordsByExpr("commodities",
+            dbx.HashExp{"team": teamID},
+        )
+        if err != nil {
+            return nil, err
+        }
+        for _, r := range teamRecords {
+            result[r.GetString("code")] = commodityFromRecord(r)
+        }
+    }
+
+    return result, nil
+}
+
+// GetCommodity returns commodity info, falling back to default if not found
+func GetCommodity(commodityMap map[string]Commodity, code string) Commodity {
+    if c, ok := commodityMap[code]; ok {
+        return c
+    }
+    return DefaultCommodity(code)
+}
+```
+
 ### Storage Format
 
 ```go
 type Amount struct {
     Value    uint64 // Smallest unit
     Decimals uint8  // From commodity
-    Symbol string // commodity name
+    Symbol   string // commodity code
 }
 
 // Convert from user input
@@ -441,15 +497,16 @@ func CreateRecurringExpectation(template *Expectation, rrule string, endDate *ti
         return err
     }
 
-    // Create individual expectations
+    // Create individual expectation entries
     for _, date := range occurrences {
         exp := template.Clone()
         exp.ID = uuid.New().String()
         exp.Date = date
-        exp.SeriesID = seriesID
-        exp.RecurrenceRule = rrule
-        exp.RecurrenceEnd = endDate
-        exp.Status = "pending"
+        exp.Set("is_expectation", true)
+        exp.Set("series_id", seriesID)
+        exp.Set("recurrence_rule", rrule)
+        exp.Set("recurrence_end", endDate)
+        exp.Set("status", "pending")
 
         if err := app.Dao().SaveRecord(exp); err != nil {
             return err
@@ -465,8 +522,9 @@ func CreateRecurringExpectation(template *Expectation, rrule string, endDate *ti
 ```go
 // Cancel all future occurrences in a series
 func CancelFutureOccurrences(seriesID string, afterDate time.Time) error {
-    records, err := app.Dao().FindRecordsByExpr("expectations",
+    records, err := app.Dao().FindRecordsByExpr("entries",
         dbx.And(
+            dbx.HashExp{"is_expectation": true},
             dbx.HashExp{"series_id": seriesID},
             dbx.NewExp("date > {:date}", dbx.Params{"date": afterDate}),
             dbx.HashExp{"status": "pending"},
@@ -508,9 +566,8 @@ document.addEventListener('alpine:init', () => {
                 }
             });
 
-            pb.collection('expectations').subscribe('*', (e) => {
-                // Similar handling
-            });
+            // Subscribe to the same entries collection - filter by is_expectation client-side
+            // or use separate subscription filters if needed
         },
 
         addEntry(record) {
@@ -585,7 +642,7 @@ collection.ViewRule = types.Pointer("team.team_members_via_team.user.id = @reque
     <div class="btn-group">
         <button @click="filter = 'all'" :class="{ 'active': filter === 'all' }">All</button>
         <button @click="filter = 'entries'" :class="{ 'active': filter === 'entries' }">Entries</button>
-        <button @click="filter = 'expectations'" :class="{ 'active': filter === 'expectations' }">Expected</button>
+        <button @click="filter = 'expected'" :class="{ 'active': filter === 'expected' }">Expected</button>
     </div>
 
     <div class="timeline">
@@ -623,17 +680,14 @@ collection.ViewRule = types.Pointer("team.team_members_via_team.user.id = @reque
 
 | Method | Path | Handler | Description |
 |--------|------|---------|-------------|
-| GET | `/partials/entry/:id` | partialEntry | Entry HTML fragment |
-| GET | `/partials/expectation/:id` | partialExpectation | Expectation fragment |
+| GET | `/partials/entry/:id` | partialEntry | Entry HTML fragment (works for both actual and expectations) |
 | GET | `/partials/timeline` | partialTimeline | Timeline fragment (with filters) |
-| POST | `/entries` | createEntry | Create new entry |
+| POST | `/entries` | createEntry | Create entry (set is_expectation=true for expectations) |
 | PUT | `/entries/:id` | updateEntry | Update entry |
 | DELETE | `/entries/:id` | deleteEntry | Delete entry |
-| POST | `/expectations` | createExpectation | Create expectation |
-| PUT | `/expectations/:id` | updateExpectation | Update expectation |
-| POST | `/expectations/:id/confirm` | confirmExpectation | Convert to entry |
-| POST | `/expectations/:id/match` | matchExpectation | Match to existing entry |
-| POST | `/expectations/:id/ignore` | ignoreExpectation | Dismiss expectation |
+| POST | `/entries/:id/confirm` | confirmEntry | Convert expectation to actual entry |
+| POST | `/entries/:id/match` | matchEntry | Match expectation to existing entry |
+| POST | `/entries/:id/ignore` | ignoreEntry | Dismiss expectation |
 | POST | `/accounts` | createAccount | Create account |
 | PUT | `/accounts/:id` | updateAccount | Update account |
 | GET | `/api/balance/:account/:commodity` | getBalance | Calculate balance |
@@ -649,7 +703,7 @@ collection.ViewRule = types.Pointer("team.team_members_via_team.user.id = @reque
 type BalancePoint struct {
     Date    time.Time
     Balance int64
-    IsActual bool // true for entries, false for expectations
+    IsActual bool // true for actual entries (is_expectation=false), false for expectations
 }
 
 func ProjectBalance(account, commodity string, months int) ([]BalancePoint, error) {
@@ -663,8 +717,8 @@ func ProjectBalance(account, commodity string, months int) ([]BalancePoint, erro
         IsActual: true,
     }}
 
-    // Get pending expectations
-    expectations := findExpectations(account, commodity, time.Now(), endDate, "pending")
+    // Get pending expectations (entries with is_expectation=true and status="pending")
+    expectations := findEntries(account, commodity, time.Now(), endDate, true, "pending")
 
     balance := currentBalance
     for _, exp := range expectations {
@@ -720,16 +774,17 @@ func CalculateNetWorth(team *models.Record) (int64, error) {
 ## Auto-Matching Logic
 
 ```go
-func TryAutoMatch(entry *Entry) (*Expectation, error) {
-    // Find expectations within matching window
+func TryAutoMatch(entry *Entry) (*Entry, error) {
+    // Find expectation entries within matching window
     windowStart := entry.Date.Add(-24 * time.Hour * 30) // -1 month
     windowEnd := entry.Date.Add(24 * time.Hour * 30)    // +1 month
 
-    candidates := findExpectations(
+    candidates := findEntries(
         entry.Account,
         entry.Commodity,
         windowStart,
         windowEnd,
+        true, // is_expectation = true
         "pending", "overdue",
     )
 
@@ -780,8 +835,7 @@ time-is-money/
 │   ├── handlers/
 │   │   ├── auth.go         # Login, register, logout
 │   │   ├── pages.go        # Page handlers
-│   │   ├── entries.go      # Entry CRUD
-│   │   ├── expectations.go # Expectation CRUD
+│   │   ├── entries.go      # Entry CRUD (both actual entries and expectations)
 │   │   ├── accounts.go     # Account CRUD
 │   │   └── api.go          # JSON API endpoints
 │   ├── services/
@@ -822,8 +876,12 @@ app.OnRecordAfterCreateRequest("entries").Add(func(e *core.RecordCreateEvent) er
 ### On Expectation Status Update
 
 ```go
-app.OnRecordBeforeUpdateRequest("expectations").Add(func(e *core.RecordUpdateEvent) error {
-    oldStatus := e.Record.Original().GetString("status")
+app.OnRecordBeforeUpdateRequest("entries").Add(func(e *core.RecordUpdateEvent) error {
+    // Only apply status validation to expectations
+    if !e.Record.GetBool("is_expectation") {
+        return nil
+    }
+
     newStatus := e.Record.GetString("status")
 
     // Update to overdue handled by cron job, not here
@@ -845,8 +903,9 @@ app.OnBeforeServe().Add(func(e *core.ServeEvent) error {
     scheduler := cron.New()
     scheduler.AddFunc("0 0 * * *", func() {
         app.Dao().RunInTransaction(func(txDao *daos.Dao) error {
-            records, _ := txDao.FindRecordsByExpr("expectations",
+            records, _ := txDao.FindRecordsByExpr("entries",
                 dbx.And(
+                    dbx.HashExp{"is_expectation": true},
                     dbx.HashExp{"status": "pending"},
                     dbx.NewExp("date < {:now}", dbx.Params{"now": time.Now()}),
                 ),
