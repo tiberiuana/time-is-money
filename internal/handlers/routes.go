@@ -7,5 +7,6 @@ import (
 // RegisterRoutes sets up all application routes.
 func RegisterRoutes(se *core.ServeEvent) {
 	registerStaticRoutes(se)
+	registerAuthRoutes(se)
 	registerPageRoutes(se)
 }

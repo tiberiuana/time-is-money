@@ -18,33 +18,48 @@ var (
 	cacheMu sync.RWMutex
 )
 
-func getTemplate(name string) (*template.Template, error) {
+func getTemplate(layout, name string) (*template.Template, error) {
+	cacheKey := layout + ":" + name
 	cacheMu.RLock()
-	t, ok := cache[name]
+	t, ok := cache[cacheKey]
 	cacheMu.RUnlock()
 	if ok {
 		return t, nil
 	}
 
-	t, err := template.ParseFS(templateFS, "layout.html", name)
+	t, err := template.ParseFS(templateFS, layout, name)
 	if err != nil {
 		return nil, err
 	}
 
 	cacheMu.Lock()
-	cache[name] = t
+	cache[cacheKey] = t
 	cacheMu.Unlock()
 	return t, nil
 }
 
-// Render executes the named template with the given data and returns HTML.
+// Render executes the named template with the main layout and returns HTML.
 func Render(name string, data Data) (string, error) {
-	t, err := getTemplate(name)
+	t, err := getTemplate("layout.html", name)
 	if err != nil {
 		return "", err
 	}
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+// RenderAuth executes the named template with the auth layout and returns HTML.
+// Use this for standalone auth pages (login, register) without sidebar/navigation.
+func RenderAuth(name string, data Data) (string, error) {
+	t, err := getTemplate("layout_auth.html", name)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "layout_auth", data); err != nil {
 		return "", err
 	}
 	return buf.String(), nil
