@@ -8,5 +8,6 @@ import (
 func RegisterRoutes(se *core.ServeEvent) {
 	registerStaticRoutes(se)
 	registerAuthRoutes(se)
+	registerTeamRoutes(se)
 	registerPageRoutes(se)
 }

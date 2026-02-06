@@ -82,7 +82,21 @@ func handleLogin(e *core.RequestEvent) error {
 		MaxAge:   maxAge,
 	})
 
-	return e.Redirect(http.StatusFound, "/dashboard")
+	// Check if user has teams, auto-select if exactly one
+	teams, err := getUserTeams(e.App, user.Id)
+	if err != nil || len(teams) == 0 {
+		// No teams, redirect to teams page to create one
+		return e.Redirect(http.StatusFound, "/teams")
+	}
+
+	if len(teams) == 1 {
+		// Auto-select the only team
+		setActiveTeam(e, teams[0].ID())
+		return e.Redirect(http.StatusFound, "/dashboard")
+	}
+
+	// Multiple teams, let user choose
+	return e.Redirect(http.StatusFound, "/teams")
 }
 
 func renderLoginError(e *core.RequestEvent, email string, remember bool, errorMsg string) error {
@@ -194,6 +208,9 @@ func handleLogout(e *core.RequestEvent) error {
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1, // Delete the cookie
 	})
+
+	// Clear the team cookie
+	clearActiveTeam(e)
 
 	return e.Redirect(http.StatusFound, "/login")
 }

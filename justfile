@@ -2,7 +2,7 @@ app_name := "time-is-money"
 
 # Run the development server
 dev:
-    go run . serve
+    go run . serve --http=127.0.0.1:8090
 
 # Build the production binary
 build:

@@ -9,38 +9,17 @@ import (
 )
 
 func registerPageRoutes(se *core.ServeEvent) {
+	// Root redirects to dashboard (which will redirect to login/teams if needed)
 	se.Router.GET("/", func(e *core.RequestEvent) error {
-		return e.Redirect(http.StatusFound, "/home")
+		return e.Redirect(http.StatusFound, "/dashboard")
 	})
 
+	// Dashboard - requires auth and team
+	se.Router.GET("/dashboard", requireAuth(requireTeam(showDashboard)))
+
+	// Legacy home page redirect
 	se.Router.GET("/home", func(e *core.RequestEvent) error {
-		users, err := e.App.FindAllRecords("users")
-		if err != nil {
-			return e.InternalServerError("", err)
-		}
-
-		type userInfo struct {
-			ID    string
-			Email string
-		}
-		var userList []userInfo
-		for _, u := range users {
-			userList = append(userList, userInfo{
-				ID:    u.Id,
-				Email: u.Email(),
-			})
-		}
-
-		html, err := templates.Render("home.html", templates.Data{
-			"Title":     "Home",
-			"ActiveNav": "home",
-			"Users":     userList,
-			"UserCount": len(userList),
-		})
-		if err != nil {
-			return e.InternalServerError("", err)
-		}
-		return e.HTML(http.StatusOK, html)
+		return e.Redirect(http.StatusFound, "/dashboard")
 	})
 
 	se.Router.GET("/test", func(e *core.RequestEvent) error {
@@ -87,4 +66,26 @@ func registerPageRoutes(se *core.ServeEvent) {
 		}
 		return e.HTML(http.StatusOK, html)
 	})
+}
+
+// showDashboard renders the main dashboard page.
+func showDashboard(e *core.RequestEvent) error {
+	ctx, err := getTeamContext(e)
+	if err != nil {
+		return e.Redirect(http.StatusFound, "/teams")
+	}
+
+	html, err := templates.Render("dashboard.html", templates.Data{
+		"Title":        "Dashboard",
+		"ActiveNav":    "dashboard",
+		"Team":         ctx.Team.GetString("name"),
+		"TeamID":       ctx.Team.Id,
+		"BaseCurrency": ctx.Team.GetString("base_currency"),
+		"UserName":     ctx.User.GetString("name"),
+		"UserEmail":    ctx.User.Email(),
+	})
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	return e.HTML(http.StatusOK, html)
 }

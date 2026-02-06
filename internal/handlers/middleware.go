@@ -57,3 +57,39 @@ func requireGuest(next func(*core.RequestEvent) error) func(*core.RequestEvent) 
 		return next(e)
 	}
 }
+
+// requireTeam middleware checks that a team is selected AND that the user is a member of that team.
+// Redirects to /teams if no team selected or invalid.
+// Must be used after requireAuth.
+func requireTeam(next func(*core.RequestEvent) error) func(*core.RequestEvent) error {
+	return func(e *core.RequestEvent) error {
+		teamID := getActiveTeamID(e)
+		if teamID == "" {
+			return e.Redirect(http.StatusFound, "/teams")
+		}
+
+		// Verify the team exists
+		team, err := e.App.FindRecordById("teams", teamID)
+		if err != nil {
+			clearActiveTeam(e)
+			return e.Redirect(http.StatusFound, "/teams")
+		}
+
+		// Verify user is a member of this team
+		membership, err := e.App.FindFirstRecordByFilter(
+			"team_members",
+			"team = {:team} && user = {:user}",
+			map[string]any{"team": teamID, "user": e.Auth.Id},
+		)
+		if err != nil || membership == nil {
+			clearActiveTeam(e)
+			return e.Redirect(http.StatusFound, "/teams")
+		}
+
+		// Store team and membership in request context for handlers
+		e.Set("team", team)
+		e.Set("teamMember", membership)
+
+		return next(e)
+	}
+}
