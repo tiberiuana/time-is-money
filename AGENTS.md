@@ -13,3 +13,7 @@ The application's functionality is documented in /docs/spec.md. Update this file
 Implementation details and decisions are documented in /docs/implementation.md. Update this file to document making changes to the data model, significant architecture changes, or implementing significant decisions.
 
 **Data Model**: The canonical data model (Pocketbase collections schema) is defined in /docs/implementation.md. Always consult this document before making database changes, and update it when modifying collections or fields.
+
+# Pocketbase
+
+When running the app (based on PocketBase), always pass the right options so it doesn't open a browser.
