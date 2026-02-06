@@ -75,14 +75,29 @@ func showDashboard(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/teams")
 	}
 
-	html, err := templates.Render("dashboard.html", templates.Data{
-		"Title":        "Dashboard",
-		"ActiveNav":    "dashboard",
-		"Team":         ctx.Team.GetString("name"),
-		"TeamID":       ctx.Team.Id,
-		"BaseCurrency": ctx.Team.GetString("base_currency"),
-		"UserName":     ctx.User.GetString("name"),
-		"UserEmail":    ctx.User.Email(),
+	// Get sidebar data
+	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+
+	// Count total accounts for dashboard display
+	accountCount := 0
+	for _, inst := range sidebar.Institutions {
+		accountCount += len(inst.Accounts)
+	}
+
+	html, err := templates.RenderApp("dashboard.html", templates.Data{
+		"Title":         "Dashboard",
+		"ActiveNav":     "dashboard",
+		"Team":          ctx.Team.GetString("name"),
+		"TeamID":        ctx.Team.Id,
+		"BaseCurrency":  ctx.Team.GetString("base_currency"),
+		"UserName":      ctx.User.GetString("name"),
+		"UserEmail":     ctx.User.Email(),
+		"Sidebar":       sidebar,
+		"ActiveAccount": "",
+		"AccountCount":  accountCount,
 	})
 	if err != nil {
 		return e.InternalServerError("", err)

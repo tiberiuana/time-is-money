@@ -64,3 +64,17 @@ func RenderAuth(name string, data Data) (string, error) {
 	}
 	return buf.String(), nil
 }
+
+// RenderApp executes the named template with the app layout (sidebar) and returns HTML.
+// Use this for authenticated pages that need the full app chrome.
+func RenderApp(name string, data Data) (string, error) {
+	t, err := getTemplate("layout_app.html", name)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "layout_app", data); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}

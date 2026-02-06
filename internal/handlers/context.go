@@ -42,7 +42,7 @@ func getUserTeams(app core.App, userID string) ([]*TeamWithMembership, error) {
 	memberships, err := app.FindRecordsByFilter(
 		"team_members",
 		"user = {:user}",
-		"-created", // Sort by newest first
+		"", // No sorting (team_members has no created field)
 		0, 0,
 		map[string]any{"user": userID},
 	)
