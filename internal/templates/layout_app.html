@@ -105,6 +105,21 @@
                   <span class="nav-link-title">Add Account</span>
                 </a>
               </li>
+
+              <!-- Settings Section -->
+              <li class="nav-item mt-3">
+                <span class="nav-link disabled text-uppercase text-secondary fw-semibold small">
+                  Settings
+                </span>
+              </li>
+              <li class="nav-item{{if eq .ActiveNav "commodities"}} active{{end}}">
+                <a class="nav-link" href="/commodities">
+                  <span class="nav-link-icon d-md-none d-lg-inline-block">
+                    <i class="ti ti-coins"></i>
+                  </span>
+                  <span class="nav-link-title">Commodities</span>
+                </a>
+              </li>
             </ul>
           </div>
         </div>

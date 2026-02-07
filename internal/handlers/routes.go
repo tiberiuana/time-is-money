@@ -10,4 +10,5 @@ func RegisterRoutes(se *core.ServeEvent) {
 	registerAuthRoutes(se)
 	registerTeamRoutes(se)
 	registerPageRoutes(se)
+	registerCommodityRoutes(se)
 }
