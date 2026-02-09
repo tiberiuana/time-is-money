@@ -383,29 +383,26 @@ func GetCommodity(commodityMap map[string]Commodity, code string) Commodity {
 
 ### Storage Format
 
+Amounts are stored as `int64` (signed) in the smallest unit. Signed is required to support negative transaction amounts (debits, expenses). The `amount` and `rate` fields in the database are stored as numbers; sign conveys direction.
+
 ```go
 type Amount struct {
-    Value    uint64 // Smallest unit
-    Decimals uint8  // From commodity
-    Symbol   string // commodity code
+    Value    int64  // Smallest unit, signed to support negative amounts
+    Decimals int    // From commodity
+    Code     string // Commodity code (e.g., "EUR", "BTC")
+    Symbol   string // Display symbol (e.g., "€", "₿")
 }
 
 // Convert from user input
-func ParseAmount(s string, decimals uint8) (uint64, error) {
+func ParseAmount(s string, decimals int) (int64, error) {
     // "10.99" with decimals=2 → 1099
-    multiplier := math.Pow10(int(decimals))
-    f, err := strconv.ParseFloat(s, 64)
-    if err != nil {
-        return 0, err
-    }
-    return uint64(math.Round(f * multiplier)), nil
+    // "-50.25" with decimals=2 → -5025
 }
 
 // Convert for display
-func FormatAmount(value uint64, decimals uint8) string {
+func FormatAmount(value int64, decimals int) string {
     // 1099 with decimals=2 → "10.99"
-    divisor := math.Pow10(int(decimals))
-    return strconv.FormatFloat(float64(value)/divisor, 'f', int(decimals), 64)
+    // -5025 with decimals=2 → "-50.25"
 }
 ```
 
