@@ -1,0 +1,161 @@
+package templates
+
+import "fmt"
+
+type TagItem struct {
+	ID          string
+	Name        string
+	Color       string
+	ParentNames []string
+	ChildNames  []string
+	UsageCount  int
+}
+
+type TagsData struct {
+	LayoutAppData
+	Tags []TagItem
+}
+
+templ Tags(data TagsData) {
+	@LayoutApp(data.LayoutAppData) {
+		<!-- Page Title -->
+		<div class="page-header d-print-none mb-4">
+			<div class="row g-2 align-items-center">
+				<div class="col-auto">
+					<h2 class="page-title">
+						Tags
+					</h2>
+				</div>
+				<div class="col-auto ms-auto">
+					<a href="/tags/new" class="btn btn-primary">
+						<i class="ti ti-plus me-2"></i>Add Tag
+					</a>
+				</div>
+			</div>
+		</div>
+		<div class="card">
+			<div class="card-header">
+				<h3 class="card-title">All Tags</h3>
+				<div class="card-actions">
+					<span class="text-secondary">
+						Tags help categorize and filter your entries.
+					</span>
+				</div>
+			</div>
+			<div class="table-responsive">
+				<table class="table table-vcenter card-table">
+					<thead>
+						<tr>
+							<th>Tag</th>
+							<th>Parents</th>
+							<th>Children</th>
+							<th>Usage</th>
+							<th class="w-1"></th>
+						</tr>
+					</thead>
+					<tbody>
+						if len(data.Tags) > 0 {
+							for _, t := range data.Tags {
+								<tr>
+									<td>
+										<div class="d-flex align-items-center">
+											if t.Color != "" {
+												<span class="badge me-2" style={ fmt.Sprintf("background-color: %s;", t.Color) }>&nbsp;</span>
+											}
+											<span class="fw-bold">{ t.Name }</span>
+										</div>
+									</td>
+									<td>
+										if len(t.ParentNames) > 0 {
+											for i, parent := range t.ParentNames {
+												if i > 0 {
+													<span class="text-secondary">, </span>
+												}
+												<span class="text-secondary">{ parent }</span>
+											}
+										} else {
+											<span class="text-secondary">-</span>
+										}
+									</td>
+									<td>
+										if len(t.ChildNames) > 0 {
+											for i, child := range t.ChildNames {
+												if i > 0 {
+													<span class="text-secondary">, </span>
+												}
+												<span class="text-secondary">{ child }</span>
+											}
+										} else {
+											<span class="text-secondary">-</span>
+										}
+									</td>
+									<td>
+										if t.UsageCount > 0 {
+											<span class="badge bg-blue-lt">{ fmt.Sprintf("%d entries", t.UsageCount) }</span>
+										} else {
+											<span class="text-secondary">0</span>
+										}
+									</td>
+									<td>
+										<a href={ templ.SafeURL(fmt.Sprintf("/tags/%s", t.ID)) } class="btn btn-ghost-secondary btn-icon" title="Edit">
+											<i class="ti ti-edit"></i>
+										</a>
+									</td>
+								</tr>
+							}
+						} else {
+							<tr>
+								<td colspan="5" class="text-center text-secondary py-4">
+									<i class="ti ti-tag mb-2" style="font-size: 2rem;"></i>
+									<div>No tags defined yet.</div>
+									<a href="/tags/new" class="btn btn-primary mt-3">
+										<i class="ti ti-plus me-2"></i>Add your first tag
+									</a>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+		<!-- Info Card -->
+		<div class="card mt-4">
+			<div class="card-header">
+				<h3 class="card-title">About Tags</h3>
+			</div>
+			<div class="card-body">
+				<div class="row">
+					<div class="col-md-6">
+						<h4 class="mb-2">What are tags?</h4>
+						<p class="text-secondary mb-3">
+							Tags are labels you can attach to entries for filtering, grouping, and analysis.
+							Unlike rigid categories, tags are flexible and can overlap.
+						</p>
+					</div>
+					<div class="col-md-6">
+						<h4 class="mb-2">Tag Hierarchy</h4>
+						<p class="text-secondary mb-3">
+							Tags can have parent tags, creating a hierarchy. For example, "Groceries" and "Restaurants"
+							could both have "Food" as a parent. This helps with aggregated reporting.
+						</p>
+					</div>
+				</div>
+				<div class="row">
+					<div class="col-md-6">
+						<h4 class="mb-2">DAG Structure</h4>
+						<p class="text-secondary">
+							The tag hierarchy forms a Directed Acyclic Graph (DAG) - a tag can have multiple parents,
+							but cycles are not allowed (if A is a parent of B, then B cannot be a parent of A).
+						</p>
+					</div>
+					<div class="col-md-6">
+						<h4 class="mb-2">Colors</h4>
+						<p class="text-secondary">
+							Assign colors to tags for quick visual identification in the timeline and reports.
+						</p>
+					</div>
+				</div>
+			</div>
+		</div>
+	}
+}
