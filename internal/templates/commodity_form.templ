@@ -1,0 +1,315 @@
+package templates
+
+import "fmt"
+
+type CommodityPreset struct {
+	Code     string
+	Name     string
+	Symbol   string
+	Type     string
+	Decimals int
+}
+
+type CommodityFormData struct {
+	LayoutAppData
+	Error             string
+	SystemMessage     string
+	IsEdit            bool
+	IsReadOnly        bool
+	CommodityID       string
+	Code              string
+	Name              string
+	Symbol            string
+	Type              string
+	Decimals          int
+	CommodityTypes    []string
+	CommonPresets     []CommodityPreset
+	IsBase            bool
+	CanDelete         bool
+	DeleteReason      string
+	CanChangeDecimals bool
+}
+
+templ CommodityForm(data CommodityFormData) {
+	@LayoutApp(data.LayoutAppData) {
+		<!-- Page Title -->
+		<div class="page-header d-print-none mb-4">
+			<div class="row g-2 align-items-center">
+				<div class="col-auto">
+					<a href="/commodities" class="btn btn-ghost-secondary btn-icon me-2">
+						<i class="ti ti-arrow-left"></i>
+					</a>
+				</div>
+				<div class="col-auto">
+					<h2 class="page-title">
+						if data.IsEdit {
+							if data.IsReadOnly {
+								View Commodity
+							} else {
+								Edit Commodity
+							}
+						} else {
+							Add Commodity
+						}
+					</h2>
+				</div>
+			</div>
+		</div>
+		<div class="row">
+			<div class="col-lg-8">
+				<div class="card">
+					<div class="card-header">
+						<h3 class="card-title">
+							if data.IsEdit {
+								Commodity Details
+							} else {
+								New Commodity
+							}
+						</h3>
+					</div>
+					<div class="card-body">
+						if data.Error != "" {
+							<div class="alert alert-danger alert-dismissible" role="alert">
+								<div class="d-flex">
+									<div>
+										<i class="ti ti-alert-circle me-2"></i>
+									</div>
+									<div>{ data.Error }</div>
+								</div>
+								<a class="btn-close" data-bs-dismiss="alert" aria-label="close"></a>
+							</div>
+						}
+						if data.SystemMessage != "" {
+							<div class="alert alert-info" role="alert">
+								<div class="d-flex">
+									<div>
+										<i class="ti ti-info-circle me-2"></i>
+									</div>
+									<div>{ data.SystemMessage }</div>
+								</div>
+							</div>
+						}
+						<form action={ commodityFormAction(data.IsEdit, data.CommodityID) } method="post" autocomplete="off">
+							<div class="mb-3">
+								<label class="form-label required" for="code">Code</label>
+								<input
+									type="text"
+									class="form-control"
+									id="code"
+									name="code"
+									placeholder="e.g., EUR, USD, BTC, AAPL"
+									value={ data.Code }
+									if data.IsReadOnly {
+										disabled
+									}
+									if !data.IsEdit {
+										required
+										autofocus
+									}
+									maxlength="10"
+									style="text-transform: uppercase;"
+								/>
+								<small class="form-hint">Short identifier for this commodity (max 10 characters, will be uppercased).</small>
+							</div>
+							<div class="mb-3">
+								<label class="form-label" for="name">Name</label>
+								<input
+									type="text"
+									class="form-control"
+									id="name"
+									name="name"
+									placeholder="e.g., Euro, Bitcoin, Apple Inc."
+									value={ data.Name }
+									if data.IsReadOnly {
+										disabled
+									}
+								/>
+								<small class="form-hint">Display name. If empty, the code will be used.</small>
+							</div>
+							<div class="mb-3">
+								<label class="form-label" for="symbol">Symbol</label>
+								<input
+									type="text"
+									class="form-control"
+									id="symbol"
+									name="symbol"
+									placeholder="e.g., €, $, ₿"
+									value={ data.Symbol }
+									if data.IsReadOnly {
+										disabled
+									}
+									maxlength="5"
+								/>
+								<small class="form-hint">Optional symbol for display (e.g., € for Euro).</small>
+							</div>
+							<div class="row">
+								<div class="col-md-6">
+									<div class="mb-3">
+										<label class="form-label" for="type">Type</label>
+										<select
+											class="form-select"
+											id="type"
+											name="type"
+											if data.IsReadOnly {
+												disabled
+											}
+										>
+											for _, t := range data.CommodityTypes {
+												<option
+													value={ t }
+													if t == data.Type {
+														selected
+													}
+												>{ t }</option>
+											}
+										</select>
+										<small class="form-hint">Category for this commodity.</small>
+									</div>
+								</div>
+								<div class="col-md-6">
+									<div class="mb-3">
+										<label class="form-label" for="decimals">Decimals</label>
+										<input
+											type="number"
+											class="form-control"
+											id="decimals"
+											name="decimals"
+											value={ fmt.Sprintf("%d", data.Decimals) }
+											min="0"
+											max="8"
+											if data.IsReadOnly || (data.IsEdit && !data.CanChangeDecimals) {
+												disabled
+											}
+										/>
+										if data.IsEdit && !data.CanChangeDecimals {
+											<small class="form-hint text-warning">Cannot change: commodity has existing entries.</small>
+										} else {
+											<small class="form-hint">Precision (0-8). Currencies: 2, Bitcoin: 8, Yen: 0.</small>
+										}
+									</div>
+								</div>
+							</div>
+							if data.IsBase {
+								<div class="alert alert-info" role="alert">
+									<div class="d-flex">
+										<div>
+											<i class="ti ti-info-circle me-2"></i>
+										</div>
+										<div>This is your team's base currency, used for net worth calculations.</div>
+									</div>
+								</div>
+							}
+							if !data.IsReadOnly {
+								<div class="mb-3">
+									<button type="submit" class="btn btn-primary">
+										<i class="ti ti-check me-2"></i>
+										if data.IsEdit {
+											Save Changes
+										} else {
+											Create Commodity
+										}
+									</button>
+									<a href="/commodities" class="btn btn-ghost-secondary ms-2">Cancel</a>
+								</div>
+							} else {
+								<div class="mb-3">
+									<a href="/commodities" class="btn btn-ghost-secondary">Back to List</a>
+								</div>
+							}
+						</form>
+					</div>
+				</div>
+				if data.IsEdit && !data.IsReadOnly {
+					<!-- Delete Section -->
+					<div class="card mt-4 border-danger">
+						<div class="card-header">
+							<h3 class="card-title text-danger">
+								<i class="ti ti-trash me-2"></i>Delete Commodity
+							</h3>
+						</div>
+						<div class="card-body">
+							if data.CanDelete {
+								<p class="text-secondary mb-3">
+									Permanently delete this commodity. This action cannot be undone.
+								</p>
+								<form action={ templ.SafeURL(fmt.Sprintf("/commodities/%s/delete", data.CommodityID)) } method="post" onsubmit="return confirm('Are you sure you want to delete this commodity? This action cannot be undone.');">
+									<button type="submit" class="btn btn-danger">
+										<i class="ti ti-trash me-2"></i>Delete Commodity
+									</button>
+								</form>
+							} else {
+								<div class="alert alert-warning mb-0" role="alert">
+									<div class="d-flex">
+										<div>
+											<i class="ti ti-alert-triangle me-2"></i>
+										</div>
+										<div>
+											<strong>Cannot delete:</strong> { data.DeleteReason }
+										</div>
+									</div>
+								</div>
+							}
+						</div>
+					</div>
+				}
+			</div>
+			if !data.IsEdit {
+				<!-- Quick Add Panel (only for new commodities) -->
+				<div class="col-lg-4">
+					<div class="card">
+						<div class="card-header">
+							<h3 class="card-title">Quick Add</h3>
+						</div>
+						<div class="card-body">
+							<p class="text-secondary mb-3">Click to fill in common commodity values:</p>
+							<div class="list-group list-group-flush">
+								for _, preset := range data.CommonPresets {
+									<a
+										href="#"
+										class="list-group-item list-group-item-action preset-item"
+										data-code={ preset.Code }
+										data-name={ preset.Name }
+										data-symbol={ preset.Symbol }
+										data-type={ preset.Type }
+										data-decimals={ fmt.Sprintf("%d", preset.Decimals) }
+									>
+										<div class="d-flex align-items-center">
+											<span class="fw-bold me-2">{ preset.Code }</span>
+											<span class="text-secondary">{ preset.Name }</span>
+											if preset.Symbol != "" {
+												<span class="ms-auto">{ preset.Symbol }</span>
+											}
+										</div>
+									</a>
+								}
+							</div>
+						</div>
+					</div>
+				</div>
+			}
+		</div>
+		if !data.IsEdit {
+			<script>
+				document.addEventListener('DOMContentLoaded', function() {
+					document.querySelectorAll('.preset-item').forEach(function(item) {
+						item.addEventListener('click', function(e) {
+							e.preventDefault();
+							document.getElementById('code').value = this.dataset.code;
+							document.getElementById('name').value = this.dataset.name;
+							document.getElementById('symbol').value = this.dataset.symbol;
+							document.getElementById('type').value = this.dataset.type;
+							document.getElementById('decimals').value = this.dataset.decimals;
+						});
+					});
+				});
+			</script>
+		}
+	}
+}
+
+func commodityFormAction(isEdit bool, commodityID string) templ.SafeURL {
+	if isEdit {
+		return templ.SafeURL(fmt.Sprintf("/commodities/%s", commodityID))
+	}
+	return "/commodities"
+}

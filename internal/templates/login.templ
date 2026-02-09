@@ -1,0 +1,52 @@
+package templates
+
+type LoginData struct {
+	Error    string
+	Email    string
+	Remember bool
+}
+
+templ Login(data LoginData) {
+	@LayoutAuth("Login") {
+		<div class="card card-md">
+			<div class="card-body">
+				<h2 class="card-title text-center mb-4">Login to your account</h2>
+				if data.Error != "" {
+					<div class="alert alert-danger">{ data.Error }</div>
+				}
+				<form action="/login" method="post" autocomplete="off">
+					<div class="mb-3">
+						<label class="form-label">Email address</label>
+						<input type="email" name="email" class="form-control" placeholder="your@email.com" value={ data.Email } autocomplete="email" required/>
+					</div>
+					<div class="mb-2">
+						<label class="form-label">Password</label>
+						<input type="password" name="password" class="form-control" placeholder="Your password" autocomplete="current-password" required/>
+					</div>
+					<div class="mb-2">
+						<label class="form-check">
+							<input
+								type="checkbox"
+								name="remember"
+								class="form-check-input"
+								if data.Remember {
+									checked
+								}
+							/>
+							<span class="form-check-label">Remember me on this device</span>
+						</label>
+					</div>
+					<div class="form-footer">
+						<button type="submit" class="btn btn-primary w-100">
+							<i class="ti ti-login me-2"></i>
+							Sign in
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+		<div class="text-center text-secondary mt-3">
+			Don't have an account? <a href="/register">Sign up</a>
+		</div>
+	}
+}

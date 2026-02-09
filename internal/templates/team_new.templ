@@ -1,0 +1,84 @@
+package templates
+
+type TeamNewData struct {
+	Error        string
+	Name         string
+	Timezone     string
+	BaseCurrency string
+	Timezones    []string
+}
+
+templ TeamNew(data TeamNewData) {
+	@LayoutAuth("Create Team") {
+		<div class="card">
+			<div class="card-header">
+				<h3 class="card-title">Create New Team</h3>
+			</div>
+			<div class="card-body">
+				if data.Error != "" {
+					<div class="alert alert-danger alert-dismissible" role="alert">
+						<div class="d-flex">
+							<div>
+								<i class="ti ti-alert-circle me-2"></i>
+							</div>
+							<div>{ data.Error }</div>
+						</div>
+						<a class="btn-close" data-bs-dismiss="alert" aria-label="close"></a>
+					</div>
+				}
+				<form action="/teams" method="post" autocomplete="off">
+					<div class="mb-3">
+						<label class="form-label required" for="name">Team Name</label>
+						<input type="text" class="form-control" id="name" name="name" placeholder="e.g., Family Budget, Household" value={ data.Name } required autofocus/>
+						<small class="form-hint">Choose a name that identifies this team.</small>
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="timezone">Timezone</label>
+						<select class="form-select" id="timezone" name="timezone">
+							for _, tz := range data.Timezones {
+								<option
+									value={ tz }
+									if tz == data.Timezone || (data.Timezone == "" && tz == "UTC") {
+										selected
+									}
+								>{ tz }</option>
+							}
+						</select>
+						<small class="form-hint">All dates and times will be displayed in this timezone.</small>
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="base_currency">Base Currency</label>
+						<select class="form-select" id="base_currency" name="base_currency">
+							@currencyOption("EUR", "EUR - Euro", data.BaseCurrency, true)
+							@currencyOption("USD", "USD - US Dollar", data.BaseCurrency, false)
+							@currencyOption("GBP", "GBP - British Pound", data.BaseCurrency, false)
+							@currencyOption("CHF", "CHF - Swiss Franc", data.BaseCurrency, false)
+							@currencyOption("JPY", "JPY - Japanese Yen", data.BaseCurrency, false)
+							@currencyOption("CAD", "CAD - Canadian Dollar", data.BaseCurrency, false)
+							@currencyOption("AUD", "AUD - Australian Dollar", data.BaseCurrency, false)
+							@currencyOption("CNY", "CNY - Chinese Yuan", data.BaseCurrency, false)
+							@currencyOption("INR", "INR - Indian Rupee", data.BaseCurrency, false)
+							@currencyOption("BRL", "BRL - Brazilian Real", data.BaseCurrency, false)
+						</select>
+						<small class="form-hint">Used for aggregated reporting and net worth calculations.</small>
+					</div>
+					<div class="mb-3">
+						<button type="submit" class="btn btn-primary">
+							<i class="ti ti-plus me-2"></i>Create Team
+						</button>
+						<a href="/teams" class="btn btn-ghost-secondary ms-2">Cancel</a>
+					</div>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+templ currencyOption(value, label, selected string, isDefault bool) {
+	<option
+		value={ value }
+		if value == selected || (selected == "" && isDefault) {
+			selected
+		}
+	>{ label }</option>
+}

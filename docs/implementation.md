@@ -4,7 +4,7 @@
 
 - **Backend**: Go with Pocketbase as the framework
 - **Database**: SQLite via Pocketbase migrations
-- **Frontend**: Server-side rendered HTML with minimal JavaScript
+- **Frontend**: Server-side rendered HTML using [templ](https://templ.guide/) with minimal JavaScript
 - **Interactivity**: Alpine.js for UI behavior
 - **Styling**: Tabler UI framework with Tabler Icons
 - **Real-time**: Pocketbase SSE subscriptions
@@ -18,7 +18,7 @@
 Single executable containing:
 
 - **Embedded Assets**: Tabler CSS/JS, Alpine.js, Tabler Icons (SVG sprites)
-- **Go HTTP Handlers** (html/template): Page handlers, HTMX partial handlers, form submission handlers
+- **Go HTTP Handlers** (templ): Page handlers, HTMX partial handlers, form submission handlers
 - **Pocketbase Core**: Collections (data model), authentication (email/password), real-time SSE subscriptions, record hooks (validation, side effects), admin UI
 - **SQLite Database**: Managed by Pocketbase
 
@@ -595,38 +595,52 @@ collection.ViewRule = types.Pointer("team.team_members_via_team.user.id = @reque
 
 ## Frontend Structure
 
-### Page Templates
+### Templating with templ
 
+Templates use [templ](https://templ.guide/), a Go templating library that provides type-safe, compiled templates as Go code.
+
+**Why templ over html/template:**
+- **Type safety**: Template data is passed via typed structs, catching errors at compile time
+- **IDE support**: Full autocomplete, go-to-definition, and refactoring support
+- **Performance**: Templates compile to Go code, no runtime parsing
+- **Composability**: Templates are functions that can be composed and tested like regular Go code
+
+**Template organization:**
+- `internal/templates/*.templ` - templ source files
+- `internal/templates/*_templ.go` - generated Go code (via `templ generate`)
+
+**Build process:**
+```bash
+templ generate        # Generate Go code from .templ files
+go build              # Build the application
+```
 
 ### Layout Structure
 
-```html
-<!DOCTYPE html>
-<html>
-<head>
-    <link rel="stylesheet" href="/assets/css/tabler.min.css">
-    <script defer src="/assets/js/alpine.min.js"></script>
-</head>
-<body class="d-flex flex-column">
-    <div class="page">
-        <!-- Sidebar -->
-        <aside class="navbar navbar-vertical">
-            {{ template "sidebar" . }}
-        </aside>
+Three layout components provide consistent page structure:
 
-        <!-- Main content -->
-        <div class="page-wrapper">
-            <div class="page-header">
-                {{ template "header" . }}
-            </div>
-            <div class="page-body">
-                {{ block "content" . }}{{ end }}
-            </div>
-        </div>
-    </div>
+1. **LayoutAuth** - Centered layout for unauthenticated pages (login, register, team selection)
+2. **Layout** - Basic layout with top navigation (legacy/test pages)
+3. **LayoutApp** - Full app layout with sidebar navigation (dashboard, commodities, etc.)
 
-    <!-- Modal container -->
-    <div id="modal-container"></div>
+Each page template composes with a layout:
+
+```go
+templ Dashboard(data DashboardData) {
+    @LayoutApp(data.LayoutAppData) {
+        // Page content here
+    }
+}
+```
+
+Handlers render templates to HTML strings:
+
+```go
+html, err := templates.Render(templates.Dashboard(data))
+return e.HTML(http.StatusOK, html)
+```
+
+### Page Templates
 
     <script src="/assets/js/tabler.min.js"></script>
     <script src="/assets/js/app.js"></script>

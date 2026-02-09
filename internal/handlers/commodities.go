@@ -32,19 +32,6 @@ func registerCommodityRoutes(se *core.ServeEvent) {
 	se.Router.POST("/commodities/{id}/delete", requireAuth(requireTeam(handleDeleteCommodity)))
 }
 
-// CommodityView represents a commodity for template rendering.
-type CommodityView struct {
-	ID       string
-	Code     string
-	Name     string
-	Symbol   string
-	Type     string
-	Decimals int
-	IsBase   bool
-	IsSystem bool
-	CanEdit  bool
-}
-
 // showCommodities lists all commodities for the current team.
 func showCommodities(e *core.RequestEvent) error {
 	ctx, err := getTeamContext(e)
@@ -67,10 +54,10 @@ func showCommodities(e *core.RequestEvent) error {
 	baseCurrency := ctx.Team.GetString("base_currency")
 
 	// Build view models
-	var commodityViews []CommodityView
+	var commodityViews []templates.CommodityItem
 	for _, c := range commodities {
 		isSystem := c.GetString("team") == ""
-		commodityViews = append(commodityViews, CommodityView{
+		commodityViews = append(commodityViews, templates.CommodityItem{
 			ID:       c.Id,
 			Code:     c.GetString("code"),
 			Name:     c.GetString("name"),
@@ -88,17 +75,21 @@ func showCommodities(e *core.RequestEvent) error {
 		return commodityViews[i].Code < commodityViews[j].Code
 	})
 
-	html, err := templates.RenderApp("commodities.html", templates.Data{
-		"Title":        "Commodities",
-		"ActiveNav":    "commodities",
-		"Team":         ctx.Team.GetString("name"),
-		"TeamID":       ctx.Team.Id,
-		"BaseCurrency": baseCurrency,
-		"UserName":     ctx.User.GetString("name"),
-		"UserEmail":    ctx.User.Email(),
-		"Sidebar":      sidebar,
-		"Commodities":  commodityViews,
-	})
+	templateSidebar := convertSidebarData(sidebar)
+
+	html, err := templates.Render(templates.Commodities(templates.CommoditiesData{
+		LayoutAppData: templates.LayoutAppData{
+			Title:        "Commodities",
+			ActiveNav:    "commodities",
+			Team:         ctx.Team.GetString("name"),
+			TeamID:       ctx.Team.Id,
+			BaseCurrency: baseCurrency,
+			UserName:     ctx.User.GetString("name"),
+			UserEmail:    ctx.User.Email(),
+			Sidebar:      templateSidebar,
+		},
+		Commodities: commodityViews,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -118,21 +109,27 @@ func showCreateCommodity(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 
-	html, err := templates.RenderApp("commodity_form.html", templates.Data{
-		"Title":           "Add Commodity",
-		"ActiveNav":       "commodities",
-		"Team":            ctx.Team.GetString("name"),
-		"TeamID":          ctx.Team.Id,
-		"BaseCurrency":    ctx.Team.GetString("base_currency"),
-		"UserName":        ctx.User.GetString("name"),
-		"UserEmail":       ctx.User.Email(),
-		"Sidebar":         sidebar,
-		"IsEdit":          false,
-		"CommodityTypes":  services.CommodityTypes,
-		"CommonPresets":   services.CommonCommodities,
-		"Decimals":        2, // Default
-		"Type":            "currency",
-	})
+	templateSidebar := convertSidebarData(sidebar)
+	presets := convertCommodityPresets(services.CommonCommodities)
+
+	html, err := templates.Render(templates.CommodityForm(templates.CommodityFormData{
+		LayoutAppData: templates.LayoutAppData{
+			Title:        "Add Commodity",
+			ActiveNav:    "commodities",
+			Team:         ctx.Team.GetString("name"),
+			TeamID:       ctx.Team.Id,
+			BaseCurrency: ctx.Team.GetString("base_currency"),
+			UserName:     ctx.User.GetString("name"),
+			UserEmail:    ctx.User.Email(),
+			Sidebar:      templateSidebar,
+		},
+		IsEdit:            false,
+		CommodityTypes:    services.CommodityTypes,
+		CommonPresets:     presets,
+		Decimals:          2, // Default
+		Type:              "currency",
+		CanChangeDecimals: true,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -230,28 +227,32 @@ func showEditCommodity(e *core.RequestEvent) error {
 	canDelete, deleteReason := services.CanDeleteCommodity(e.App, ctx.Team.Id, commodity.Id)
 	canChangeDecimals := services.CanChangeDecimals(e.App, ctx.Team.Id, code)
 
-	html, err := templates.RenderApp("commodity_form.html", templates.Data{
-		"Title":             "Edit Commodity",
-		"ActiveNav":         "commodities",
-		"Team":              ctx.Team.GetString("name"),
-		"TeamID":            ctx.Team.Id,
-		"BaseCurrency":      baseCurrency,
-		"UserName":          ctx.User.GetString("name"),
-		"UserEmail":         ctx.User.Email(),
-		"Sidebar":           sidebar,
-		"IsEdit":            true,
-		"CommodityID":       commodity.Id,
-		"Code":              code,
-		"Name":              commodity.GetString("name"),
-		"Symbol":            commodity.GetString("symbol"),
-		"Type":              commodity.GetString("type"),
-		"Decimals":          commodity.GetInt("decimals"),
-		"CommodityTypes":    services.CommodityTypes,
-		"IsBase":            code == baseCurrency,
-		"CanDelete":         canDelete,
-		"DeleteReason":      deleteReason,
-		"CanChangeDecimals": canChangeDecimals,
-	})
+	templateSidebar := convertSidebarData(sidebar)
+
+	html, err := templates.Render(templates.CommodityForm(templates.CommodityFormData{
+		LayoutAppData: templates.LayoutAppData{
+			Title:        "Edit Commodity",
+			ActiveNav:    "commodities",
+			Team:         ctx.Team.GetString("name"),
+			TeamID:       ctx.Team.Id,
+			BaseCurrency: baseCurrency,
+			UserName:     ctx.User.GetString("name"),
+			UserEmail:    ctx.User.Email(),
+			Sidebar:      templateSidebar,
+		},
+		IsEdit:            true,
+		CommodityID:       commodity.Id,
+		Code:              code,
+		Name:              commodity.GetString("name"),
+		Symbol:            commodity.GetString("symbol"),
+		Type:              commodity.GetString("type"),
+		Decimals:          commodity.GetInt("decimals"),
+		CommodityTypes:    services.CommodityTypes,
+		IsBase:            code == baseCurrency,
+		CanDelete:         canDelete,
+		DeleteReason:      deleteReason,
+		CanChangeDecimals: canChangeDecimals,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -265,26 +266,30 @@ func renderCommodityFormReadOnly(e *core.RequestEvent, ctx *TeamContext, commodi
 		return e.InternalServerError("", err)
 	}
 
-	html, err := templates.RenderApp("commodity_form.html", templates.Data{
-		"Title":          "View Commodity",
-		"ActiveNav":      "commodities",
-		"Team":           ctx.Team.GetString("name"),
-		"TeamID":         ctx.Team.Id,
-		"BaseCurrency":   ctx.Team.GetString("base_currency"),
-		"UserName":       ctx.User.GetString("name"),
-		"UserEmail":      ctx.User.Email(),
-		"Sidebar":        sidebar,
-		"IsEdit":         true,
-		"IsReadOnly":     true,
-		"CommodityID":    commodity.Id,
-		"Code":           commodity.GetString("code"),
-		"Name":           commodity.GetString("name"),
-		"Symbol":         commodity.GetString("symbol"),
-		"Type":           commodity.GetString("type"),
-		"Decimals":       commodity.GetInt("decimals"),
-		"CommodityTypes": services.CommodityTypes,
-		"SystemMessage":  "This is a system commodity and cannot be edited.",
-	})
+	templateSidebar := convertSidebarData(sidebar)
+
+	html, err := templates.Render(templates.CommodityForm(templates.CommodityFormData{
+		LayoutAppData: templates.LayoutAppData{
+			Title:        "View Commodity",
+			ActiveNav:    "commodities",
+			Team:         ctx.Team.GetString("name"),
+			TeamID:       ctx.Team.Id,
+			BaseCurrency: ctx.Team.GetString("base_currency"),
+			UserName:     ctx.User.GetString("name"),
+			UserEmail:    ctx.User.Email(),
+			Sidebar:      templateSidebar,
+		},
+		IsEdit:         true,
+		IsReadOnly:     true,
+		CommodityID:    commodity.Id,
+		Code:           commodity.GetString("code"),
+		Name:           commodity.GetString("name"),
+		Symbol:         commodity.GetString("symbol"),
+		Type:           commodity.GetString("type"),
+		Decimals:       commodity.GetInt("decimals"),
+		CommodityTypes: services.CommodityTypes,
+		SystemMessage:  "This is a system commodity and cannot be edited.",
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -430,31 +435,52 @@ func renderCommodityFormError(e *core.RequestEvent, ctx *TeamContext, commodity 
 		canChangeDecimals = services.CanChangeDecimals(e.App, ctx.Team.Id, commodity.GetString("code"))
 	}
 
-	html, err := templates.RenderApp("commodity_form.html", templates.Data{
-		"Title":             "Edit Commodity",
-		"ActiveNav":         "commodities",
-		"Team":              ctx.Team.GetString("name"),
-		"TeamID":            ctx.Team.Id,
-		"BaseCurrency":      baseCurrency,
-		"UserName":          ctx.User.GetString("name"),
-		"UserEmail":         ctx.User.Email(),
-		"Sidebar":           sidebar,
-		"Error":             errorMsg,
-		"IsEdit":            isEdit,
-		"CommodityID":       commodityID,
-		"Code":              input.Code,
-		"Name":              input.Name,
-		"Symbol":            input.Symbol,
-		"Type":              input.Type,
-		"Decimals":          input.Decimals,
-		"CommodityTypes":    services.CommodityTypes,
-		"IsBase":            input.Code == baseCurrency,
-		"CanDelete":         canDelete,
-		"DeleteReason":      deleteReason,
-		"CanChangeDecimals": canChangeDecimals,
-	})
+	templateSidebar := convertSidebarData(sidebar)
+	presets := convertCommodityPresets(services.CommonCommodities)
+
+	html, err := templates.Render(templates.CommodityForm(templates.CommodityFormData{
+		LayoutAppData: templates.LayoutAppData{
+			Title:        "Edit Commodity",
+			ActiveNav:    "commodities",
+			Team:         ctx.Team.GetString("name"),
+			TeamID:       ctx.Team.Id,
+			BaseCurrency: baseCurrency,
+			UserName:     ctx.User.GetString("name"),
+			UserEmail:    ctx.User.Email(),
+			Sidebar:      templateSidebar,
+		},
+		Error:             errorMsg,
+		IsEdit:            isEdit,
+		CommodityID:       commodityID,
+		Code:              input.Code,
+		Name:              input.Name,
+		Symbol:            input.Symbol,
+		Type:              input.Type,
+		Decimals:          input.Decimals,
+		CommodityTypes:    services.CommodityTypes,
+		CommonPresets:     presets,
+		IsBase:            input.Code == baseCurrency,
+		CanDelete:         canDelete,
+		DeleteReason:      deleteReason,
+		CanChangeDecimals: canChangeDecimals,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
 	return e.HTML(http.StatusOK, html)
+}
+
+// convertCommodityPresets converts services.CommodityPreset to templates.CommodityPreset.
+func convertCommodityPresets(presets []services.CommodityPreset) []templates.CommodityPreset {
+	result := make([]templates.CommodityPreset, len(presets))
+	for i, p := range presets {
+		result[i] = templates.CommodityPreset{
+			Code:     p.Code,
+			Name:     p.Name,
+			Symbol:   p.Symbol,
+			Type:     p.Type,
+			Decimals: p.Decimals,
+		}
+	}
+	return result
 }

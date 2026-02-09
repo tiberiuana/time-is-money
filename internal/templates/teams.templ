@@ -1,0 +1,80 @@
+package templates
+
+import "fmt"
+
+type TeamItem struct {
+	ID           string
+	Name         string
+	Role         string
+	BaseCurrency string
+	Timezone     string
+}
+
+type TeamsData struct {
+	Teams []TeamItem
+}
+
+templ Teams(data TeamsData) {
+	@LayoutAuth("Your Teams") {
+		<div class="card">
+			<div class="card-header">
+				<h3 class="card-title">Your Teams</h3>
+			</div>
+			<div class="card-body">
+				if len(data.Teams) > 0 {
+					<div class="row row-cards">
+						for _, team := range data.Teams {
+							<div class="col-md-6 col-lg-4">
+								<div class="card">
+									<div class="card-body">
+										<h3 class="card-title">{ team.Name }</h3>
+										<div class="text-secondary mb-3">
+											<span class="badge bg-blue-lt">{ team.Role }</span>
+										</div>
+										<div class="mb-2">
+											<small class="text-muted">
+												<i class="ti ti-currency-dollar me-1"></i>{ team.BaseCurrency }
+											</small>
+										</div>
+										if team.Timezone != "" {
+											<div class="mb-2">
+												<small class="text-muted">
+													<i class="ti ti-clock me-1"></i>{ team.Timezone }
+												</small>
+											</div>
+										}
+									</div>
+									<div class="card-footer">
+										<form action={ templ.SafeURL(fmt.Sprintf("/teams/%s/select", team.ID)) } method="post">
+											<button type="submit" class="btn btn-primary w-100">
+												<i class="ti ti-check me-2"></i>Select
+											</button>
+										</form>
+									</div>
+								</div>
+							</div>
+						}
+					</div>
+				} else {
+					<div class="empty">
+						<div class="empty-icon">
+							<i class="ti ti-users fs-1"></i>
+						</div>
+						<p class="empty-title">No teams yet</p>
+						<p class="empty-subtitle text-secondary">
+							Create your first team to start tracking your finances.
+						</p>
+					</div>
+				}
+			</div>
+			<div class="card-footer">
+				<a href="/teams/new" class="btn btn-primary">
+					<i class="ti ti-plus me-2"></i>Create New Team
+				</a>
+				<a href="/logout" class="btn btn-ghost-secondary ms-2">
+					<i class="ti ti-logout me-2"></i>Logout
+				</a>
+			</div>
+		</div>
+	}
+}

@@ -1,0 +1,243 @@
+package templates
+
+import "fmt"
+
+// SidebarAccount represents an account in the sidebar.
+type SidebarAccount struct {
+	ID   string
+	Name string
+	Icon string
+}
+
+// SidebarInstitution groups accounts by institution.
+type SidebarInstitution struct {
+	Key      string
+	Name     string
+	Accounts []SidebarAccount
+}
+
+// SidebarData holds sidebar navigation data.
+type SidebarData struct {
+	Institutions []SidebarInstitution
+}
+
+// LayoutAppData contains all data needed for the app layout.
+type LayoutAppData struct {
+	Title         string
+	ActiveNav     string
+	ActiveAccount string
+	Team          string
+	TeamID        string
+	BaseCurrency  string
+	UserName      string
+	UserEmail     string
+	Sidebar       *SidebarData
+}
+
+func firstChar(s string) string {
+	if s == "" {
+		return ""
+	}
+	runes := []rune(s)
+	return string(runes[0])
+}
+
+templ LayoutApp(data LayoutAppData) {
+	<!doctype html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<title>
+				if data.Title != "" {
+					{ data.Title } - Time is Money
+				} else {
+					Time is Money
+				}
+			</title>
+			<link rel="stylesheet" href="/assets/lib/tabler/tabler.min.css"/>
+			<link rel="stylesheet" href="/assets/css/tabler-icons.min.css"/>
+			<script defer src="/assets/js/alpine.min.js"></script>
+			<script src="/assets/js/htmx.min.js"></script>
+		</head>
+		<body class="layout-fluid">
+			<div class="page">
+				<!-- Sidebar -->
+				<aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
+					<div class="container-fluid">
+						<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" aria-expanded="false" aria-label="Toggle navigation">
+							<span class="navbar-toggler-icon"></span>
+						</button>
+						<h1 class="navbar-brand navbar-brand-autodark">
+							<a href="/dashboard">
+								<i class="ti ti-clock-dollar fs-2 me-2"></i>
+								<span class="d-none d-lg-inline">TiM</span>
+							</a>
+						</h1>
+						<div class="navbar-nav flex-row d-lg-none">
+							<div class="nav-item dropdown">
+								<a href="#" class="nav-link d-flex lh-1 text-reset p-0" data-bs-toggle="dropdown" aria-label="Open user menu">
+									<span class="avatar avatar-sm bg-primary-lt">
+										if data.UserName != "" {
+											{ firstChar(data.UserName) }
+										} else {
+											<i class="ti ti-user"></i>
+										}
+									</span>
+								</a>
+								<div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
+									<a href="/teams" class="dropdown-item">
+										<i class="ti ti-switch-horizontal me-2"></i>Switch Team
+									</a>
+									<div class="dropdown-divider"></div>
+									<a href="/logout" class="dropdown-item">
+										<i class="ti ti-logout me-2"></i>Logout
+									</a>
+								</div>
+							</div>
+						</div>
+						<div class="collapse navbar-collapse" id="sidebar-menu">
+							<ul class="navbar-nav pt-lg-3">
+								<!-- Main Navigation -->
+								<li class={ "nav-item", templ.KV("active", data.ActiveNav == "dashboard") }>
+									<a class="nav-link" href="/dashboard">
+										<span class="nav-link-icon d-md-none d-lg-inline-block">
+											<i class="ti ti-dashboard"></i>
+										</span>
+										<span class="nav-link-title">Dashboard</span>
+									</a>
+								</li>
+								<li class={ "nav-item", templ.KV("active", data.ActiveNav == "timeline") }>
+									<a class="nav-link" href="/timeline">
+										<span class="nav-link-icon d-md-none d-lg-inline-block">
+											<i class="ti ti-list"></i>
+										</span>
+										<span class="nav-link-title">Timeline</span>
+									</a>
+								</li>
+								<!-- Accounts Section -->
+								<li class="nav-item mt-3">
+									<span class="nav-link disabled text-uppercase text-secondary fw-semibold small">
+										Accounts
+									</span>
+								</li>
+								if data.Sidebar != nil {
+									for _, inst := range data.Sidebar.Institutions {
+										<li class="nav-item dropdown">
+											<a class="nav-link dropdown-toggle" href={ templ.SafeURL(fmt.Sprintf("#institution-%s", inst.Key)) } data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="true">
+												<span class="nav-link-icon d-md-none d-lg-inline-block">
+													<i class="ti ti-building"></i>
+												</span>
+												<span class="nav-link-title">{ inst.Name }</span>
+											</a>
+											<div class="dropdown-menu show" data-bs-popper="static">
+												for _, acct := range inst.Accounts {
+													<a class={ "dropdown-item", templ.KV("active", data.ActiveAccount == acct.ID) } href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", acct.ID)) }>
+														<span class="nav-link-icon d-md-none d-lg-inline-block">
+															<i class={ "ti", acct.Icon }></i>
+														</span>
+														{ acct.Name }
+													</a>
+												}
+											</div>
+										</li>
+									}
+									if len(data.Sidebar.Institutions) == 0 {
+										<li class="nav-item">
+											<span class="nav-link text-secondary small">
+												<em>No accounts yet</em>
+											</span>
+										</li>
+									}
+								}
+								<li class="nav-item">
+									<a class="nav-link" href="/accounts/new">
+										<span class="nav-link-icon d-md-none d-lg-inline-block">
+											<i class="ti ti-plus"></i>
+										</span>
+										<span class="nav-link-title">Add Account</span>
+									</a>
+								</li>
+								<!-- Settings Section -->
+								<li class="nav-item mt-3">
+									<span class="nav-link disabled text-uppercase text-secondary fw-semibold small">
+										Settings
+									</span>
+								</li>
+								<li class={ "nav-item", templ.KV("active", data.ActiveNav == "commodities") }>
+									<a class="nav-link" href="/commodities">
+										<span class="nav-link-icon d-md-none d-lg-inline-block">
+											<i class="ti ti-coins"></i>
+										</span>
+										<span class="nav-link-title">Commodities</span>
+									</a>
+								</li>
+							</ul>
+						</div>
+					</div>
+				</aside>
+				<!-- Page Wrapper -->
+				<div class="page-wrapper">
+					<!-- Header -->
+					<header class="page-header d-print-none">
+						<div class="container-xl">
+							<div class="row g-2 align-items-center">
+								<div class="col">
+									<!-- Page title - set by individual pages -->
+								</div>
+								<div class="col-auto">
+									<div class="d-none d-lg-flex align-items-center">
+										<!-- Team indicator -->
+										<a href="/teams" class="btn btn-ghost-secondary btn-sm me-2" title="Switch Team">
+											<i class="ti ti-users me-1"></i>
+											{ data.Team }
+										</a>
+										<!-- User dropdown -->
+										<div class="nav-item dropdown">
+											<a href="#" class="nav-link d-flex lh-1 text-reset p-0" data-bs-toggle="dropdown" aria-label="Open user menu">
+												<span class="avatar avatar-sm bg-primary-lt">
+													if data.UserName != "" {
+														{ firstChar(data.UserName) }
+													} else {
+														<i class="ti ti-user"></i>
+													}
+												</span>
+												<div class="d-none d-xl-block ps-2">
+													<div>
+														if data.UserName != "" {
+															{ data.UserName }
+														} else {
+															{ data.UserEmail }
+														}
+													</div>
+												</div>
+											</a>
+											<div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
+												<a href="/teams" class="dropdown-item">
+													<i class="ti ti-switch-horizontal me-2"></i>Switch Team
+												</a>
+												<div class="dropdown-divider"></div>
+												<a href="/logout" class="dropdown-item">
+													<i class="ti ti-logout me-2"></i>Logout
+												</a>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</header>
+					<!-- Page Body -->
+					<div class="page-body">
+						<div class="container-xl">
+							{ children... }
+						</div>
+					</div>
+				</div>
+			</div>
+			<!-- Modal container for HTMX -->
+			<div id="modal-container"></div>
+			<script src="/assets/lib/tabler/tabler.min.js"></script>
+		</body>
+	</html>
+}

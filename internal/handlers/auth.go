@@ -29,9 +29,7 @@ func registerAuthRoutes(se *core.ServeEvent) {
 
 // showLogin renders the login form.
 func showLogin(e *core.RequestEvent) error {
-	html, err := templates.RenderAuth("login.html", templates.Data{
-		"Title": "Login",
-	})
+	html, err := templates.Render(templates.Login(templates.LoginData{}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -100,12 +98,11 @@ func handleLogin(e *core.RequestEvent) error {
 }
 
 func renderLoginError(e *core.RequestEvent, email string, remember bool, errorMsg string) error {
-	html, err := templates.RenderAuth("login.html", templates.Data{
-		"Title":    "Login",
-		"Error":    errorMsg,
-		"Email":    email,
-		"Remember": remember,
-	})
+	html, err := templates.Render(templates.Login(templates.LoginData{
+		Error:    errorMsg,
+		Email:    email,
+		Remember: remember,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -114,9 +111,7 @@ func renderLoginError(e *core.RequestEvent, email string, remember bool, errorMs
 
 // showRegister renders the registration form.
 func showRegister(e *core.RequestEvent) error {
-	html, err := templates.RenderAuth("register.html", templates.Data{
-		"Title": "Register",
-	})
+	html, err := templates.Render(templates.Register(templates.RegisterData{}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -184,12 +179,11 @@ func handleRegister(e *core.RequestEvent) error {
 }
 
 func renderRegisterError(e *core.RequestEvent, name, email, errorMsg string) error {
-	html, err := templates.RenderAuth("register.html", templates.Data{
-		"Title": "Register",
-		"Error": errorMsg,
-		"Name":  name,
-		"Email": email,
-	})
+	html, err := templates.Render(templates.Register(templates.RegisterData{
+		Error: errorMsg,
+		Name:  name,
+		Email: email,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}

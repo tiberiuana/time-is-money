@@ -61,16 +61,9 @@ func showTeams(e *core.RequestEvent) error {
 	}
 
 	// Build template data
-	type teamData struct {
-		ID           string
-		Name         string
-		Role         string
-		BaseCurrency string
-		Timezone     string
-	}
-	var teamList []teamData
+	var teamList []templates.TeamItem
 	for _, t := range teams {
-		teamList = append(teamList, teamData{
+		teamList = append(teamList, templates.TeamItem{
 			ID:           t.ID(),
 			Name:         t.Name(),
 			Role:         t.Role(),
@@ -79,10 +72,9 @@ func showTeams(e *core.RequestEvent) error {
 		})
 	}
 
-	html, err := templates.RenderAuth("teams.html", templates.Data{
-		"Title": "Your Teams",
-		"Teams": teamList,
-	})
+	html, err := templates.Render(templates.Teams(templates.TeamsData{
+		Teams: teamList,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -91,10 +83,9 @@ func showTeams(e *core.RequestEvent) error {
 
 // showCreateTeam renders the team creation form.
 func showCreateTeam(e *core.RequestEvent) error {
-	html, err := templates.RenderAuth("team_new.html", templates.Data{
-		"Title":     "Create Team",
-		"Timezones": commonTimezones,
-	})
+	html, err := templates.Render(templates.TeamNew(templates.TeamNewData{
+		Timezones: commonTimezones,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
@@ -168,14 +159,13 @@ func handleCreateTeam(e *core.RequestEvent) error {
 }
 
 func renderCreateTeamError(e *core.RequestEvent, name, timezone, baseCurrency, errorMsg string) error {
-	html, err := templates.RenderAuth("team_new.html", templates.Data{
-		"Title":        "Create Team",
-		"Error":        errorMsg,
-		"Name":         name,
-		"Timezone":     timezone,
-		"BaseCurrency": baseCurrency,
-		"Timezones":    commonTimezones,
-	})
+	html, err := templates.Render(templates.TeamNew(templates.TeamNewData{
+		Error:        errorMsg,
+		Name:         name,
+		Timezone:     timezone,
+		BaseCurrency: baseCurrency,
+		Timezones:    commonTimezones,
+	}))
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
