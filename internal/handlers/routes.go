@@ -13,4 +13,5 @@ func RegisterRoutes(se *core.ServeEvent) {
 	registerCommodityRoutes(se)
 	registerAccountRoutes(se)
 	registerTagRoutes(se)
+	registerTimelineRoutes(se)
 }

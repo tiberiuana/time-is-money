@@ -132,7 +132,7 @@ templ LayoutApp(data LayoutAppData) {
 											</a>
 											<div class="dropdown-menu show" data-bs-popper="static">
 												for _, acct := range inst.Accounts {
-													<a class={ "dropdown-item", templ.KV("active", data.ActiveAccount == acct.ID) } href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", acct.ID)) }>
+													<a class={ "dropdown-item", templ.KV("active", data.ActiveAccount == acct.ID) } href={ templ.SafeURL(fmt.Sprintf("/timeline?account=%s", acct.ID)) }>
 														<span class="nav-link-icon d-md-none d-lg-inline-block">
 															<i class={ "ti", acct.Icon }></i>
 														</span>

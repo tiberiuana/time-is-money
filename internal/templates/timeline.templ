@@ -1,0 +1,293 @@
+package templates
+
+import "fmt"
+
+// TimelineItemView represents a single entry/expectation for display.
+type TimelineItemView struct {
+	ID              string
+	IsExpectation   bool
+	Kind            string
+	KindLabel       string
+	KindIcon        string
+	Date            string // Time portion (e.g., "15:04")
+	AccountID       string
+	AccountName     string
+	FormattedAmount string
+	AmountClass     string // CSS class for amount coloring
+	Payee           string
+	Description     string
+	DisplayText     string // Primary text to show
+	Status          string // For expectations: pending, overdue, matched, ignored
+	StatusLabel     string
+	StatusColor     string
+	Tags            []TimelineTagView
+}
+
+// TimelineTagView represents a tag for display.
+type TimelineTagView struct {
+	ID    string
+	Name  string
+	Color string
+}
+
+// TimelineGroupView groups items by date.
+type TimelineGroupView struct {
+	DateLabel string
+	Items     []TimelineItemView
+}
+
+// TimelineData holds all data for the timeline page.
+type TimelineData struct {
+	LayoutAppData
+	Groups              []TimelineGroupView
+	FilterType          string // "", "entries", "expected"
+	FilteredAccountID   string
+	FilteredAccountName string
+	TotalCount          int
+}
+
+templ Timeline(data TimelineData) {
+	@LayoutApp(data.LayoutAppData) {
+		<!-- Page Title -->
+		<div class="page-header d-print-none mb-4">
+			<div class="row g-2 align-items-center">
+				<div class="col-auto">
+					<h2 class="page-title">
+						Timeline
+						if data.FilteredAccountName != "" {
+							<span class="text-secondary fs-4 ms-2">
+								<i class="ti ti-chevron-right"></i>
+								{ data.FilteredAccountName }
+							</span>
+						}
+					</h2>
+				</div>
+				<div class="col-auto ms-auto d-flex gap-2">
+					<!-- Quick Add Buttons -->
+					<a href="/entries/new" class="btn btn-primary">
+						<i class="ti ti-plus me-2"></i>New Entry
+					</a>
+				</div>
+			</div>
+		</div>
+		<!-- Filters -->
+		<div class="card mb-4">
+			<div class="card-body py-2">
+				<div class="row g-2 align-items-center">
+					<div class="col-auto">
+						<span class="text-secondary">Show:</span>
+					</div>
+					<div class="col-auto">
+						<div class="btn-group" role="group">
+							<a
+								href={ templ.SafeURL(buildTimelineURL("", data.FilteredAccountID)) }
+								class={ "btn btn-sm", templ.KV("btn-primary", data.FilterType == ""), templ.KV("btn-outline-primary", data.FilterType != "") }
+							>
+								All
+							</a>
+							<a
+								href={ templ.SafeURL(buildTimelineURL("entries", data.FilteredAccountID)) }
+								class={ "btn btn-sm", templ.KV("btn-primary", data.FilterType == "entries"), templ.KV("btn-outline-primary", data.FilterType != "entries") }
+							>
+								Entries Only
+							</a>
+							<a
+								href={ templ.SafeURL(buildTimelineURL("expected", data.FilteredAccountID)) }
+								class={ "btn btn-sm", templ.KV("btn-primary", data.FilterType == "expected"), templ.KV("btn-outline-primary", data.FilterType != "expected") }
+							>
+								Expected Only
+							</a>
+						</div>
+					</div>
+					if data.FilteredAccountID != "" {
+						<div class="col-auto">
+							<a href="/timeline" class="btn btn-sm btn-ghost-secondary">
+								<i class="ti ti-x me-1"></i>Clear Account Filter
+							</a>
+						</div>
+					}
+					<div class="col-auto ms-auto">
+						<span class="text-secondary small">
+							{ fmt.Sprintf("%d", data.TotalCount) } items
+						</span>
+					</div>
+				</div>
+			</div>
+		</div>
+		<!-- Timeline Content -->
+		if len(data.Groups) == 0 {
+			@timelineEmpty(data.FilterType)
+		} else {
+			<div class="timeline-groups">
+				for _, group := range data.Groups {
+					@timelineGroup(group)
+				}
+			</div>
+		}
+	}
+}
+
+func buildTimelineURL(filterType, accountID string) string {
+	url := "/timeline"
+	params := ""
+	if filterType != "" {
+		params = "filter=" + filterType
+	}
+	if accountID != "" {
+		if params != "" {
+			params += "&"
+		}
+		params += "account=" + accountID
+	}
+	if params != "" {
+		url += "?" + params
+	}
+	return url
+}
+
+templ timelineEmpty(filterType string) {
+	<div class="card">
+		<div class="card-body text-center py-5">
+			<div class="mb-3">
+				<i class="ti ti-list text-secondary" style="font-size: 3rem;"></i>
+			</div>
+			<h3>No entries yet</h3>
+			<p class="text-secondary">
+				if filterType == "entries" {
+					No actual entries recorded. Start by adding transactions or balance assertions.
+				} else if filterType == "expected" {
+					No expectations set up. Create recurring expectations to plan your finances.
+				} else {
+					Your timeline is empty. Start tracking your finances by adding entries.
+				}
+			</p>
+			<div class="btn-list">
+				<a href="/entries/new" class="btn btn-primary">
+					<i class="ti ti-plus me-2"></i>New Entry
+				</a>
+				<a href="/entries/new?kind=balance_assertion" class="btn btn-outline-primary">
+					<i class="ti ti-check me-2"></i>Balance Assertion
+				</a>
+			</div>
+		</div>
+	</div>
+}
+
+templ timelineGroup(group TimelineGroupView) {
+	<div class="card mb-3">
+		<div class="card-header">
+			<h3 class="card-title">{ group.DateLabel }</h3>
+			<div class="card-actions">
+				<span class="text-secondary small">
+					{ fmt.Sprintf("%d", len(group.Items)) }
+					if len(group.Items) == 1 {
+						item
+					} else {
+						items
+					}
+				</span>
+			</div>
+		</div>
+		<div class="list-group list-group-flush">
+			for _, item := range group.Items {
+				@timelineItem(item)
+			}
+		</div>
+	</div>
+}
+
+templ timelineItem(item TimelineItemView) {
+	<div class={ "list-group-item", templ.KV("bg-azure-lt", item.IsExpectation) }>
+		<div class="row align-items-center">
+			<!-- Icon -->
+			<div class="col-auto">
+				<span class={ "avatar", "avatar-sm", getAvatarClass(item) }>
+					<i class={ "ti", item.KindIcon }></i>
+				</span>
+			</div>
+			<!-- Main Content -->
+			<div class="col">
+				<div class="d-flex align-items-center">
+					<span class="fw-bold">
+						{ item.DisplayText }
+					</span>
+					if item.IsExpectation {
+						<span class={ "badge", fmt.Sprintf("bg-%s-lt", item.StatusColor), "ms-2" }>
+							{ item.StatusLabel }
+						</span>
+					}
+					if len(item.Tags) > 0 {
+						<div class="ms-2">
+							for _, tag := range item.Tags {
+								@timelineTag(tag)
+							}
+						</div>
+					}
+				</div>
+				<div class="text-secondary small">
+					<span>{ item.KindLabel }</span>
+					if item.AccountName != "" {
+						<span class="mx-1">•</span>
+						<span>{ item.AccountName }</span>
+					}
+					if item.Date != "" && item.Date != "00:00" {
+						<span class="mx-1">•</span>
+						<span>{ item.Date }</span>
+					}
+				</div>
+			</div>
+			<!-- Amount -->
+			<div class="col-auto">
+				if item.Kind == "transaction" || item.Kind == "balance_assertion" {
+					<span class={ "fs-4", "fw-bold", item.AmountClass }>
+						{ item.FormattedAmount }
+					</span>
+				} else if item.Kind == "exchange_rate" {
+					<span class="text-secondary">
+						{ item.FormattedAmount }
+					</span>
+				}
+			</div>
+			<!-- Actions -->
+			<div class="col-auto">
+				<a href={ templ.SafeURL(fmt.Sprintf("/entries/%s", item.ID)) } class="btn btn-ghost-secondary btn-icon" title="View">
+					<i class="ti ti-eye"></i>
+				</a>
+			</div>
+		</div>
+	</div>
+}
+
+func getAvatarClass(item TimelineItemView) string {
+	if item.IsExpectation {
+		return "bg-azure-lt"
+	}
+	switch item.Kind {
+	case "transaction":
+		if item.AmountClass == "text-success" {
+			return "bg-green-lt"
+		}
+		return "bg-red-lt"
+	case "balance_assertion":
+		return "bg-blue-lt"
+	case "exchange_rate":
+		return "bg-yellow-lt"
+	case "event":
+		return "bg-purple-lt"
+	default:
+		return "bg-secondary-lt"
+	}
+}
+
+templ timelineTag(tag TimelineTagView) {
+	<span
+		class="badge"
+		if tag.Color != "" {
+			style={ fmt.Sprintf("background-color: %s; color: white;", tag.Color) }
+		} else {
+			class="bg-secondary-lt"
+		}
+	>
+		{ tag.Name }
+	</span>
+}
