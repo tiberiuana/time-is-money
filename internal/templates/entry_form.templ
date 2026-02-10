@@ -1,0 +1,425 @@
+package templates
+
+import "fmt"
+
+// AccountOption is an account available for entry selection.
+type AccountOption struct {
+	ID              string
+	Name            string
+	Institution     string
+	PrimaryCurrency string
+	TypeIcon        string
+}
+
+// EntryFormData holds all data for the entry create/edit form.
+type EntryFormData struct {
+	LayoutAppData
+	Error         string
+	IsEdit        bool
+	EntryID       string
+	Kind          string
+	Date          string // "2006-01-02" or "2006-01-02T15:04"
+	AccountID     string
+	Amount        string
+	Commodity     string
+	FromCommodity string
+	ToCommodity   string
+	Rate          string
+	Payee         string
+	Description   string
+	SelectedTags  []TagOption
+	IsExpectation bool
+
+	// Options for selects
+	Accounts    []AccountOption
+	Commodities []CommodityOption
+	AllTags     []TagOption
+
+	// Pre-selected account query param (for URL pre-filling)
+	DefaultAccountID string
+}
+
+templ EntryForm(data EntryFormData) {
+	@LayoutApp(data.LayoutAppData) {
+		<!-- Page Title -->
+		<div class="page-header d-print-none mb-4">
+			<div class="row g-2 align-items-center">
+				<div class="col-auto">
+					<a href="/timeline" class="btn btn-ghost-secondary btn-icon me-2">
+						<i class="ti ti-arrow-left"></i>
+					</a>
+				</div>
+				<div class="col-auto">
+					<h2 class="page-title">
+						if data.IsEdit {
+							Edit Entry
+						} else {
+							New Entry
+						}
+					</h2>
+				</div>
+			</div>
+		</div>
+		<div class="row">
+			<div class="col-lg-8">
+				<div class="card">
+					<div class="card-header">
+						<h3 class="card-title">
+							if data.IsEdit {
+								Entry Details
+							} else {
+								New Entry
+							}
+						</h3>
+					</div>
+					<div class="card-body" x-data={ entryFormData(data) }>
+						if data.Error != "" {
+							<div class="alert alert-danger alert-dismissible" role="alert">
+								<div class="d-flex">
+									<div><i class="ti ti-alert-circle me-2"></i></div>
+									<div>{ data.Error }</div>
+								</div>
+								<a class="btn-close" data-bs-dismiss="alert" aria-label="close"></a>
+							</div>
+						}
+						<form action={ entryFormAction(data.IsEdit, data.EntryID) } method="post" autocomplete="off">
+							<!-- Kind selector -->
+							<div class="mb-3">
+								<label class="form-label required">Entry Kind</label>
+								<div class="btn-group w-100" role="group">
+									<input type="radio" class="btn-check" name="kind" id="kind_transaction" value="transaction" x-model="kind" required/>
+									<label class="btn btn-outline-primary" for="kind_transaction">
+										<i class="ti ti-arrows-exchange me-1"></i>Transaction
+									</label>
+									<input type="radio" class="btn-check" name="kind" id="kind_balance_assertion" value="balance_assertion" x-model="kind"/>
+									<label class="btn btn-outline-primary" for="kind_balance_assertion">
+										<i class="ti ti-check me-1"></i>Balance Assertion
+									</label>
+									<input type="radio" class="btn-check" name="kind" id="kind_exchange_rate" value="exchange_rate" x-model="kind"/>
+									<label class="btn btn-outline-primary" for="kind_exchange_rate">
+										<i class="ti ti-currency-exchange me-1"></i>Exchange Rate
+									</label>
+									<input type="radio" class="btn-check" name="kind" id="kind_event" value="event" x-model="kind"/>
+									<label class="btn btn-outline-primary" for="kind_event">
+										<i class="ti ti-calendar-event me-1"></i>Event
+									</label>
+								</div>
+							</div>
+							<!-- Date -->
+							<div class="mb-3">
+								<label class="form-label required" for="date">Date</label>
+								<input
+									type="date"
+									class="form-control"
+									id="date"
+									name="date"
+									value={ data.Date }
+									required
+								/>
+								<small class="form-hint">When this entry occurred.</small>
+							</div>
+							<!-- Account (transaction, balance_assertion) -->
+							<div class="mb-3" x-show="kind === 'transaction' || kind === 'balance_assertion'">
+								<label class="form-label required" for="account">Account</label>
+								<select
+									class="form-select"
+									id="account"
+									name="account"
+									x-model="accountID"
+									@change="onAccountChange"
+									:required="kind === 'transaction' || kind === 'balance_assertion'"
+								>
+									<option value="">Select account...</option>
+									for _, a := range data.Accounts {
+										<option
+											value={ a.ID }
+											if a.ID == data.AccountID {
+												selected
+											}
+											data-currency={ a.PrimaryCurrency }
+										>
+											if a.Institution != "" {
+												{ a.Institution } –
+											}
+											{ a.Name } ({ a.PrimaryCurrency })
+										</option>
+									}
+								</select>
+								<small class="form-hint">The account this entry belongs to.</small>
+							</div>
+							<!-- Amount + Commodity (transaction, balance_assertion) -->
+							<div class="mb-3" x-show="kind === 'transaction' || kind === 'balance_assertion'">
+								<label class="form-label required" for="amount">Amount</label>
+								<div class="input-group">
+									<input
+										type="text"
+										class="form-control"
+										id="amount"
+										name="amount"
+										placeholder="0.00"
+										value={ data.Amount }
+										:required="kind === 'transaction' || kind === 'balance_assertion'"
+										inputmode="decimal"
+									/>
+									<select class="form-select" style="max-width: 120px;" id="commodity" name="commodity" x-model="commodity" :required="kind === 'transaction' || kind === 'balance_assertion'">
+										<option value="">Currency</option>
+										for _, c := range data.Commodities {
+											<option
+												value={ c.Code }
+												if c.Code == data.Commodity {
+													selected
+												}
+											>
+												{ c.Code }
+												if c.Symbol != "" {
+													({ c.Symbol })
+												}
+											</option>
+										}
+									</select>
+								</div>
+								<small class="form-hint">
+									For transactions: positive = money in, negative = money out.
+								</small>
+							</div>
+							<!-- Exchange Rate fields -->
+							<div x-show="kind === 'exchange_rate'">
+								<div class="row mb-3">
+									<div class="col-md-6">
+										<label class="form-label required" for="from_commodity">From Commodity</label>
+										<select
+											class="form-select"
+											id="from_commodity"
+											name="from_commodity"
+											:required="kind === 'exchange_rate'"
+										>
+											<option value="">Select...</option>
+											for _, c := range data.Commodities {
+												<option
+													value={ c.Code }
+													if c.Code == data.FromCommodity {
+														selected
+													}
+												>{ c.Code }</option>
+											}
+										</select>
+									</div>
+									<div class="col-md-6">
+										<label class="form-label required" for="to_commodity">To Commodity</label>
+										<select
+											class="form-select"
+											id="to_commodity"
+											name="to_commodity"
+											:required="kind === 'exchange_rate'"
+										>
+											<option value="">Select...</option>
+											for _, c := range data.Commodities {
+												<option
+													value={ c.Code }
+													if c.Code == data.ToCommodity {
+														selected
+													}
+												>{ c.Code }</option>
+											}
+										</select>
+									</div>
+								</div>
+								<div class="mb-3">
+									<label class="form-label required" for="rate">Rate</label>
+									<input
+										type="text"
+										class="form-control"
+										id="rate"
+										name="rate"
+										placeholder="1.2345"
+										value={ data.Rate }
+										:required="kind === 'exchange_rate'"
+										inputmode="decimal"
+									/>
+									<small class="form-hint">Units of to_commodity per 1 unit of from_commodity.</small>
+								</div>
+							</div>
+							<!-- Payee (transaction only) -->
+							<div class="mb-3" x-show="kind === 'transaction'">
+								<label class="form-label" for="payee">Payee</label>
+								<input
+									type="text"
+									class="form-control"
+									id="payee"
+									name="payee"
+									placeholder="e.g., Supermarket, Employer, Netflix"
+									value={ data.Payee }
+								/>
+								<small class="form-hint">Optional. Who you paid or received money from.</small>
+							</div>
+							<!-- Description -->
+							<div class="mb-3">
+								<label
+									class="form-label"
+									for="description"
+									x-bind:class="kind === 'event' ? 'required' : ''"
+								>Description</label>
+								<input
+									type="text"
+									class="form-control"
+									id="description"
+									name="description"
+									placeholder="Optional notes"
+									value={ data.Description }
+									:required="kind === 'event'"
+								/>
+								<small class="form-hint" x-show="kind === 'event'">Required for events: describe what happened.</small>
+								<small class="form-hint" x-show="kind !== 'event'">Optional. Any additional notes.</small>
+							</div>
+							<!-- Tags (transaction, balance_assertion, event) -->
+							<div class="mb-3" x-show="kind !== 'exchange_rate'">
+								<label class="form-label" for="tags">Tags</label>
+								if len(data.AllTags) > 0 {
+									<select
+										class="form-select"
+										id="tags"
+										name="tags"
+										multiple
+										size="5"
+									>
+										for _, tag := range data.AllTags {
+											<option
+												value={ tag.ID }
+												if isTagSelected(tag.ID, data.SelectedTags) {
+													selected
+												}
+											>{ tag.Name }</option>
+										}
+									</select>
+									<small class="form-hint">Hold Ctrl/Cmd to select multiple tags.</small>
+								} else {
+									<p class="text-secondary mb-0">
+										<em>No tags yet. <a href="/tags/new">Create tags</a> to categorize entries.</em>
+									</p>
+								}
+							</div>
+							<!-- Submit -->
+							<div class="mb-3">
+								<button type="submit" class="btn btn-primary">
+									<i class="ti ti-check me-2"></i>
+									if data.IsEdit {
+										Save Changes
+									} else {
+										Create Entry
+									}
+								</button>
+								<a href="/timeline" class="btn btn-ghost-secondary ms-2">Cancel</a>
+							</div>
+						</form>
+					</div>
+				</div>
+				if data.IsEdit {
+					<!-- Delete Section -->
+					<div class="card mt-4 border-danger">
+						<div class="card-header">
+							<h3 class="card-title text-danger">
+								<i class="ti ti-trash me-2"></i>Delete Entry
+							</h3>
+						</div>
+						<div class="card-body">
+							<p class="text-secondary mb-3">
+								Permanently delete this entry. This action cannot be undone.
+							</p>
+							<form action={ templ.SafeURL(fmt.Sprintf("/entries/%s/delete", data.EntryID)) } method="post" onsubmit="return confirm('Are you sure you want to delete this entry? This action cannot be undone.');">
+								<button type="submit" class="btn btn-danger">
+									<i class="ti ti-trash me-2"></i>Delete Entry
+								</button>
+							</form>
+						</div>
+					</div>
+				}
+			</div>
+			<!-- Help Panel -->
+			<div class="col-lg-4">
+				<div class="card">
+					<div class="card-header">
+						<h3 class="card-title">Entry Kinds</h3>
+					</div>
+					<div class="card-body">
+						<ul class="list-unstyled mb-0">
+							<li class="mb-3">
+								<div class="d-flex align-items-center mb-1">
+									<span class="avatar avatar-xs bg-green-lt me-2"><i class="ti ti-arrows-exchange"></i></span>
+									<strong>Transaction</strong>
+								</div>
+								<small class="text-secondary">Money in or out of an account. Positive = income, negative = expense.</small>
+							</li>
+							<li class="mb-3">
+								<div class="d-flex align-items-center mb-1">
+									<span class="avatar avatar-xs bg-blue-lt me-2"><i class="ti ti-check"></i></span>
+									<strong>Balance Assertion</strong>
+								</div>
+								<small class="text-secondary">Snapshot of exact account balance. Used as anchors for forecasting.</small>
+							</li>
+							<li class="mb-3">
+								<div class="d-flex align-items-center mb-1">
+									<span class="avatar avatar-xs bg-yellow-lt me-2"><i class="ti ti-currency-exchange"></i></span>
+									<strong>Exchange Rate</strong>
+								</div>
+								<small class="text-secondary">Price quote between two commodities. Used for net worth calculations.</small>
+							</li>
+							<li>
+								<div class="d-flex align-items-center mb-1">
+									<span class="avatar avatar-xs bg-purple-lt me-2"><i class="ti ti-calendar-event"></i></span>
+									<strong>Event</strong>
+								</div>
+								<small class="text-secondary">Non-financial marker. Annotate when something external happened.</small>
+							</li>
+						</ul>
+					</div>
+				</div>
+			</div>
+		</div>
+		<script>
+			// Update commodity when account changes
+			document.addEventListener('DOMContentLoaded', function() {
+				const accountSelect = document.getElementById('account');
+				const commoditySelect = document.getElementById('commodity');
+
+				if (accountSelect && commoditySelect) {
+					function updateCommodityFromAccount() {
+						const selected = accountSelect.options[accountSelect.selectedIndex];
+						if (selected && selected.dataset.currency) {
+							commoditySelect.value = selected.dataset.currency;
+						}
+					}
+					accountSelect.addEventListener('change', updateCommodityFromAccount);
+				}
+			});
+		</script>
+	}
+}
+
+func entryFormAction(isEdit bool, entryID string) templ.SafeURL {
+	if isEdit {
+		return templ.SafeURL(fmt.Sprintf("/entries/%s", entryID))
+	}
+	return "/entries"
+}
+
+func isTagSelected(tagID string, selectedTags []TagOption) bool {
+	for _, t := range selectedTags {
+		if t.ID == tagID {
+			return true
+		}
+	}
+	return false
+}
+
+func entryFormData(data EntryFormData) string {
+	kind := data.Kind
+	if kind == "" {
+		kind = "transaction"
+	}
+	accountID := data.AccountID
+	if accountID == "" {
+		accountID = data.DefaultAccountID
+	}
+	commodity := data.Commodity
+	return fmt.Sprintf("{ kind: '%s', accountID: '%s', commodity: '%s', onAccountChange() { const sel = this.$el.querySelector('#account'); const opt = sel.options[sel.selectedIndex]; if (opt && opt.dataset.currency) { this.commodity = opt.dataset.currency; } } }", kind, accountID, commodity)
+}
