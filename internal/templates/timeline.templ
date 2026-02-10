@@ -21,6 +21,10 @@ type TimelineItemView struct {
 	StatusLabel     string
 	StatusColor     string
 	Tags            []TimelineTagView
+	// Discrepancy warning for balance assertions
+	HasDiscrepancy          bool
+	DiscrepancyComputed     string // Formatted computed balance
+	DiscrepancyDifference   string // Formatted difference
 }
 
 // TimelineTagView represents a tag for display.
@@ -216,6 +220,11 @@ templ timelineItem(item TimelineItemView) {
 							{ item.StatusLabel }
 						</span>
 					}
+					if item.HasDiscrepancy {
+						<span class="badge bg-warning-lt ms-2" title={ fmt.Sprintf("Computed: %s, Difference: %s", item.DiscrepancyComputed, item.DiscrepancyDifference) }>
+							<i class="ti ti-alert-triangle me-1"></i>Discrepancy
+						</span>
+					}
 					if len(item.Tags) > 0 {
 						<div class="ms-2">
 							for _, tag := range item.Tags {
@@ -233,6 +242,10 @@ templ timelineItem(item TimelineItemView) {
 					if item.Date != "" && item.Date != "00:00" {
 						<span class="mx-1">•</span>
 						<span>{ item.Date }</span>
+					}
+					if item.HasDiscrepancy {
+						<span class="mx-1">•</span>
+						<span class="text-warning">computed { item.DiscrepancyComputed }, diff { item.DiscrepancyDifference }</span>
 					}
 				</div>
 			</div>

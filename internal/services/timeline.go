@@ -21,6 +21,7 @@ type TimelineItem struct {
 	Description   string
 	Status        string // For expectations: pending, overdue, matched, ignored
 	Tags          []*core.Record
+	Discrepancy   *Discrepancy // Non-nil for balance assertions with a discrepancy
 }
 
 // CommodityDisplay holds display info for a commodity.
@@ -168,6 +169,14 @@ func buildTimelineItem(app core.App, record *core.Record, teamID string) (Timeli
 		tag, err := app.FindRecordById("tags", tagID)
 		if err == nil {
 			item.Tags = append(item.Tags, tag)
+		}
+	}
+
+	// Compute discrepancy for balance assertions
+	if item.Kind == "balance_assertion" && !item.IsExpectation {
+		discrepancy, err := CheckDiscrepancy(app, teamID, record)
+		if err == nil {
+			item.Discrepancy = discrepancy
 		}
 	}
 

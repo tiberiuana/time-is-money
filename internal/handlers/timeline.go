@@ -161,7 +161,10 @@ func convertTimelineItem(item services.TimelineItem) templates.TimelineItemView 
 
 	// Get sign class for amount coloring
 	var amountClass string
-	if item.Amount > 0 {
+	if item.Kind == "balance_assertion" {
+		// Balance assertions are always neutral colored
+		amountClass = "text-primary"
+	} else if item.Amount > 0 {
 		amountClass = "text-success"
 	} else if item.Amount < 0 {
 		amountClass = "text-danger"
@@ -186,23 +189,45 @@ func convertTimelineItem(item services.TimelineItem) templates.TimelineItemView 
 		displayText = services.GetKindLabel(item.Kind)
 	}
 
+	// Discrepancy info for balance assertions
+	var hasDiscrepancy bool
+	var discrepancyComputed, discrepancyDifference string
+	if item.Discrepancy != nil {
+		hasDiscrepancy = true
+		discrepancyComputed = services.FormatAmountWithSymbol(
+			item.Discrepancy.Computed,
+			item.Commodity.Decimals,
+			item.Commodity.Code,
+			item.Commodity.Symbol,
+		)
+		discrepancyDifference = services.FormatAmountWithSymbol(
+			item.Discrepancy.Difference,
+			item.Commodity.Decimals,
+			item.Commodity.Code,
+			item.Commodity.Symbol,
+		)
+	}
+
 	return templates.TimelineItemView{
-		ID:              item.Record.Id,
-		IsExpectation:   item.IsExpectation,
-		Kind:            item.Kind,
-		KindLabel:       services.GetKindLabel(item.Kind),
-		KindIcon:        services.GetKindIcon(item.Kind),
-		Date:            item.Date.Format("15:04"),
-		AccountID:       "",
-		AccountName:     item.AccountName,
-		FormattedAmount: formattedAmount,
-		AmountClass:     amountClass,
-		Payee:           item.Payee,
-		Description:     item.Description,
-		DisplayText:     displayText,
-		Status:          item.Status,
-		StatusLabel:     services.GetStatusLabel(item.Status),
-		StatusColor:     services.GetStatusColor(item.Status),
-		Tags:            tags,
+		ID:                    item.Record.Id,
+		IsExpectation:         item.IsExpectation,
+		Kind:                  item.Kind,
+		KindLabel:             services.GetKindLabel(item.Kind),
+		KindIcon:              services.GetKindIcon(item.Kind),
+		Date:                  item.Date.Format("15:04"),
+		AccountID:             "",
+		AccountName:           item.AccountName,
+		FormattedAmount:       formattedAmount,
+		AmountClass:           amountClass,
+		Payee:                 item.Payee,
+		Description:           item.Description,
+		DisplayText:           displayText,
+		Status:                item.Status,
+		StatusLabel:           services.GetStatusLabel(item.Status),
+		StatusColor:           services.GetStatusColor(item.Status),
+		Tags:                  tags,
+		HasDiscrepancy:        hasDiscrepancy,
+		DiscrepancyComputed:   discrepancyComputed,
+		DiscrepancyDifference: discrepancyDifference,
 	}
 }
