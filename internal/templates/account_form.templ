@@ -40,9 +40,15 @@ templ AccountForm(data AccountFormData) {
 		<div class="page-header d-print-none mb-4">
 			<div class="row g-2 align-items-center">
 				<div class="col-auto">
-					<a href="/accounts" class="btn btn-ghost-secondary btn-icon me-2">
-						<i class="ti ti-arrow-left"></i>
-					</a>
+					if data.IsEdit && data.AccountID != "" {
+						<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", data.AccountID)) } class="btn btn-ghost-secondary btn-icon me-2">
+							<i class="ti ti-arrow-left"></i>
+						</a>
+					} else {
+						<a href="/accounts" class="btn btn-ghost-secondary btn-icon me-2">
+							<i class="ti ti-arrow-left"></i>
+						</a>
+					}
 				</div>
 				<div class="col-auto">
 					<h2 class="page-title">
@@ -203,7 +209,11 @@ templ AccountForm(data AccountFormData) {
 										Create Account
 									}
 								</button>
+								if data.IsEdit && data.AccountID != "" {
+								<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", data.AccountID)) } class="btn btn-ghost-secondary ms-2">Cancel</a>
+							} else {
 								<a href="/accounts" class="btn btn-ghost-secondary ms-2">Cancel</a>
+							}
 							</div>
 						</form>
 					</div>

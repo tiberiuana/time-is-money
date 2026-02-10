@@ -79,7 +79,7 @@ templ Accounts(data AccountsData) {
 												<i class={ "ti", a.TypeIcon }></i>
 											</span>
 											<div>
-												<span class="fw-bold">{ a.Name }</span>
+												<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", a.ID)) } class="fw-bold text-reset">{ a.Name }</a>
 												if a.IsArchived {
 													<span class="badge bg-secondary-lt ms-2">Archived</span>
 												}
@@ -107,7 +107,7 @@ templ Accounts(data AccountsData) {
 										}
 									</td>
 									<td>
-										<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", a.ID)) } class="btn btn-ghost-secondary btn-icon" title="Edit">
+										<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s/edit", a.ID)) } class="btn btn-ghost-secondary btn-icon" title="Edit">
 											<i class="ti ti-edit"></i>
 										</a>
 									</td>

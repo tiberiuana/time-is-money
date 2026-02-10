@@ -138,7 +138,7 @@ templ Dashboard(data DashboardData) {
 									for _, acct := range data.AccountSummaries {
 										<tr>
 											<td>
-												<a href={ templ.SafeURL(fmt.Sprintf("/timeline?account=%s", acct.ID)) } class="text-reset fw-bold">
+												<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s", acct.ID)) } class="text-reset fw-bold">
 													{ acct.Name }
 												</a>
 											</td>

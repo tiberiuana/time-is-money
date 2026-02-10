@@ -1,0 +1,158 @@
+package templates
+
+import "fmt"
+
+// AccountDetailBalance holds balance info for a single commodity.
+type AccountDetailBalance struct {
+	Commodity        string
+	FormattedBalance string
+	IsAsset          bool
+}
+
+// AccountDetailData holds all data for the account detail page.
+type AccountDetailData struct {
+	LayoutAppData
+	AccountID       string
+	AccountName     string
+	AccountType     string
+	AccountTypeLabel string
+	AccountTypeIcon string
+	AccountTypeColor string
+	Institution     string
+	PrimaryCurrency string
+	IsAsset         bool
+	IsArchived      bool
+	Balances        []AccountDetailBalance
+	// Timeline section
+	TimelineGroups      []TimelineGroupView
+	TimelineFilterType  string
+	TimelineTotalCount  int
+}
+
+templ AccountDetail(data AccountDetailData) {
+	@LayoutApp(data.LayoutAppData) {
+		<!-- Page Header -->
+		<div class="page-header d-print-none mb-4">
+			<div class="row g-2 align-items-center">
+				<div class="col-auto">
+					<a href="/accounts" class="btn btn-ghost-secondary btn-icon me-2">
+						<i class="ti ti-arrow-left"></i>
+					</a>
+				</div>
+				<div class="col-auto">
+					<span class={ fmt.Sprintf("avatar bg-%s-lt me-2", data.AccountTypeColor) }>
+						<i class={ "ti", data.AccountTypeIcon }></i>
+					</span>
+				</div>
+				<div class="col">
+					<h2 class="page-title mb-0">
+						{ data.AccountName }
+						if data.IsArchived {
+							<span class="badge bg-secondary-lt ms-2">Archived</span>
+						}
+					</h2>
+					<div class="text-secondary small">
+						{ data.AccountTypeLabel }
+						if data.Institution != "" {
+							<span class="mx-1">•</span>
+							{ data.Institution }
+						}
+						<span class="mx-1">•</span>
+						if data.IsAsset {
+							<span class="text-success">Asset</span>
+						} else {
+							<span class="text-danger">Liability</span>
+						}
+					</div>
+				</div>
+				<div class="col-auto d-flex gap-2">
+					<a href={ templ.SafeURL(fmt.Sprintf("/entries/new?account=%s", data.AccountID)) } class="btn btn-outline-primary">
+						<i class="ti ti-plus me-2"></i>New Entry
+					</a>
+					<a href={ templ.SafeURL(fmt.Sprintf("/entries/new?kind=balance_assertion&account=%s", data.AccountID)) } class="btn btn-outline-secondary">
+						<i class="ti ti-check me-2"></i>Balance Assertion
+					</a>
+					<a href={ templ.SafeURL(fmt.Sprintf("/accounts/%s/edit", data.AccountID)) } class="btn btn-ghost-secondary">
+						<i class="ti ti-settings me-2"></i>Edit
+					</a>
+				</div>
+			</div>
+		</div>
+		<!-- Balance Summary -->
+		if len(data.Balances) > 0 {
+			<div class="row row-cards mb-4">
+				for _, bal := range data.Balances {
+					<div class="col-sm-6 col-lg-3">
+						<div class="card">
+							<div class="card-body">
+								<div class="subheader mb-1">{ bal.Commodity }</div>
+								<div class={ "h2", "mb-0", templ.KV("text-success", bal.IsAsset), templ.KV("text-danger", !bal.IsAsset) }>
+									{ bal.FormattedBalance }
+								</div>
+								<div class="text-secondary small mt-1">
+									if bal.IsAsset {
+										asset balance
+									} else {
+										liability balance
+									}
+								</div>
+							</div>
+						</div>
+					</div>
+				}
+			</div>
+		}
+		<!-- Timeline Section -->
+		<div class="card mb-2">
+			<div class="card-header">
+				<h3 class="card-title">Transactions &amp; History</h3>
+				<div class="card-actions">
+					<!-- Filter buttons -->
+					<div class="btn-group btn-group-sm" role="group">
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/accounts/%s?filter=", data.AccountID)) }
+							class={ "btn", templ.KV("btn-primary", data.TimelineFilterType == ""), templ.KV("btn-outline-primary", data.TimelineFilterType != "") }
+						>All</a>
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/accounts/%s?filter=entries", data.AccountID)) }
+							class={ "btn", templ.KV("btn-primary", data.TimelineFilterType == "entries"), templ.KV("btn-outline-primary", data.TimelineFilterType != "entries") }
+						>Entries</a>
+						<a
+							href={ templ.SafeURL(fmt.Sprintf("/accounts/%s?filter=expected", data.AccountID)) }
+							class={ "btn", templ.KV("btn-primary", data.TimelineFilterType == "expected"), templ.KV("btn-outline-primary", data.TimelineFilterType != "expected") }
+						>Expected</a>
+					</div>
+					<span class="text-secondary small ms-2">{ fmt.Sprintf("%d", data.TimelineTotalCount) } items</span>
+					<a href={ templ.SafeURL(fmt.Sprintf("/timeline?account=%s", data.AccountID)) } class="btn btn-sm btn-ghost-secondary ms-2">
+						Full Timeline
+					</a>
+				</div>
+			</div>
+		</div>
+		if len(data.TimelineGroups) == 0 {
+			<div class="card">
+				<div class="card-body text-center py-5">
+					<div class="mb-3">
+						<i class="ti ti-list text-secondary" style="font-size: 3rem;"></i>
+					</div>
+					<h3>No entries yet</h3>
+					<p class="text-secondary">Start by adding transactions or a balance assertion for this account.</p>
+					<div class="btn-list">
+						<a href={ templ.SafeURL(fmt.Sprintf("/entries/new?account=%s", data.AccountID)) } class="btn btn-primary">
+							<i class="ti ti-plus me-2"></i>New Entry
+						</a>
+						<a href={ templ.SafeURL(fmt.Sprintf("/entries/new?kind=balance_assertion&account=%s", data.AccountID)) } class="btn btn-outline-primary">
+							<i class="ti ti-check me-2"></i>Balance Assertion
+						</a>
+					</div>
+				</div>
+			</div>
+		} else {
+			<div class="timeline-groups">
+				for _, group := range data.TimelineGroups {
+					@timelineGroup(group)
+				}
+			</div>
+		}
+	}
+}

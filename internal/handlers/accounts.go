@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"time-is-money/internal/services"
 	"time-is-money/internal/templates"
@@ -22,8 +23,11 @@ func registerAccountRoutes(se *core.ServeEvent) {
 	// Create account submission
 	se.Router.POST("/accounts", requireAuth(requireTeam(handleCreateAccount)))
 
-	// Edit account form (also used for viewing single account)
-	se.Router.GET("/accounts/{id}", requireAuth(requireTeam(showEditAccount)))
+	// Account detail page
+	se.Router.GET("/accounts/{id}", requireAuth(requireTeam(showAccountDetail)))
+
+	// Edit account form
+	se.Router.GET("/accounts/{id}/edit", requireAuth(requireTeam(showEditAccount)))
 
 	// Update account submission
 	se.Router.POST("/accounts/{id}", requireAuth(requireTeam(handleUpdateAccount)))
@@ -124,6 +128,120 @@ func showAccounts(e *core.RequestEvent) error {
 		Accounts:      accountViews,
 		ShowArchived:  showArchived,
 		ArchivedCount: archivedCount,
+	}))
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	return e.HTML(http.StatusOK, html)
+}
+
+// showAccountDetail renders the account detail page with balances and filtered timeline.
+func showAccountDetail(e *core.RequestEvent) error {
+	ctx, err := getTeamContext(e)
+	if err != nil {
+		return e.Redirect(http.StatusFound, "/teams")
+	}
+
+	accountID := e.Request.PathValue("id")
+	account, err := e.App.FindRecordById("accounts", accountID)
+	if err != nil {
+		return e.Redirect(http.StatusFound, "/accounts")
+	}
+
+	// Check ownership
+	if account.GetString("team") != ctx.Team.Id {
+		return e.Redirect(http.StatusFound, "/accounts")
+	}
+
+	// Mark overdue expectations
+	_ = services.MarkOverdueExpectations(e.App, ctx.Team.Id)
+
+	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+
+	// Calculate balance for primary currency
+	primaryCurrency := account.GetString("primary_currency")
+	isAsset := account.GetBool("is_asset")
+	now := time.Now()
+
+	balance, err := services.CalculateBalance(e.App, ctx.Team.Id, accountID, primaryCurrency, now)
+	if err != nil {
+		balance = 0
+	}
+
+	dec := services.GetCommodityDecimalsForEntry(e.App, ctx.Team.Id, primaryCurrency)
+	sym := primaryCurrency
+	if c, cerr := services.GetCommodityByCode(e.App, ctx.Team.Id, primaryCurrency); cerr == nil {
+		s := c.GetString("symbol")
+		if s != "" {
+			sym = s
+		}
+	}
+	formattedBalance := services.FormatAmountWithSymbol(balance, dec, primaryCurrency, sym)
+
+	balances := []templates.AccountDetailBalance{
+		{
+			Commodity:        primaryCurrency,
+			FormattedBalance: formattedBalance,
+			IsAsset:          isAsset,
+		},
+	}
+
+	// Get timeline items filtered to this account
+	filterType := e.Request.URL.Query().Get("filter")
+
+	filter := services.DefaultTimelineFilter(ctx.Team.Id)
+	filter.AccountID = accountID
+	switch filterType {
+	case "entries":
+		filter.ShowExpected = false
+	case "expected":
+		filter.ShowEntries = false
+	}
+
+	items, err := services.GetTimelineItems(e.App, filter)
+	if err != nil {
+		items = nil
+	}
+
+	items = deduplicateTransfers(items)
+
+	loc := getTeamLocation(ctx.Team)
+	groups := services.GroupTimelineByDate(items, loc)
+	timelineGroups := buildTimelineViewGroups(e.App, ctx.Team.Id, groups)
+
+	accountType := account.GetString("type")
+	templateSidebar := convertSidebarData(sidebar)
+
+	html, err := templates.Render(templates.AccountDetail(templates.AccountDetailData{
+		LayoutAppData: templates.LayoutAppData{
+			Title:         account.GetString("name"),
+			ActiveNav:     "accounts",
+			ActiveAccount: accountID,
+			Team:          ctx.Team.GetString("name"),
+			TeamID:        ctx.Team.Id,
+			BaseCurrency:  ctx.Team.GetString("base_currency"),
+			UserName:      ctx.User.GetString("name"),
+			UserEmail:     ctx.User.Email(),
+			AuthToken:     getAuthToken(e),
+			Sidebar:       templateSidebar,
+		},
+		AccountID:        accountID,
+		AccountName:      account.GetString("name"),
+		AccountType:      accountType,
+		AccountTypeLabel: services.GetAccountTypeLabel(accountType),
+		AccountTypeIcon:  services.GetAccountTypeIcon(accountType),
+		AccountTypeColor: services.GetAccountTypeColor(accountType),
+		Institution:      account.GetString("institution"),
+		PrimaryCurrency:  primaryCurrency,
+		IsAsset:          isAsset,
+		IsArchived:       account.GetBool("is_archived"),
+		Balances:         balances,
+		TimelineGroups:   timelineGroups,
+		TimelineFilterType: filterType,
+		TimelineTotalCount: len(items),
 	}))
 	if err != nil {
 		return e.InternalServerError("", err)
@@ -373,7 +491,7 @@ func handleUpdateAccount(e *core.RequestEvent) error {
 		return renderAccountFormError(e, ctx, account, input, "Failed to save account")
 	}
 
-	return e.Redirect(http.StatusFound, "/accounts")
+	return e.Redirect(http.StatusFound, "/accounts/"+account.Id)
 }
 
 // handleDeleteAccount deletes an account.
