@@ -2,9 +2,25 @@ package templates
 
 import "fmt"
 
+// DashboardAccountRow holds per-account display data for the dashboard.
+type DashboardAccountRow struct {
+	ID               string
+	Name             string
+	Type             string
+	TypeIcon         string
+	TypeColor        string
+	Institution      string
+	FormattedBalance string
+	IsAsset          bool
+}
+
 type DashboardData struct {
 	LayoutAppData
-	AccountCount int
+	NetWorthFormatted string
+	AccountCount      int
+	AccountSummaries  []DashboardAccountRow
+	PendingCount      int
+	OverdueCount      int
 }
 
 templ Dashboard(data DashboardData) {
@@ -27,9 +43,17 @@ templ Dashboard(data DashboardData) {
 						<div class="d-flex align-items-center">
 							<div class="subheader">Net Worth</div>
 						</div>
-						<div class="h1 mb-3">0 { data.BaseCurrency }</div>
+						if data.NetWorthFormatted != "" {
+							<div class="h1 mb-3">{ data.NetWorthFormatted }</div>
+						} else {
+							<div class="h1 mb-3">0 { data.BaseCurrency }</div>
+						}
 						<div class="d-flex mb-2">
-							<div class="text-secondary">No data yet</div>
+							if data.AccountCount == 0 {
+								<a href="/accounts/new" class="text-primary">Add your first account</a>
+							} else {
+								<div class="text-secondary">all assets minus liabilities</div>
+							}
 						</div>
 					</div>
 				</div>
@@ -59,9 +83,13 @@ templ Dashboard(data DashboardData) {
 						<div class="d-flex align-items-center">
 							<div class="subheader">Pending</div>
 						</div>
-						<div class="h1 mb-3">0</div>
+						<div class="h1 mb-3">{ fmt.Sprintf("%d", data.PendingCount) }</div>
 						<div class="d-flex mb-2">
-							<div class="text-secondary">expectations</div>
+							if data.PendingCount > 0 {
+								<a href="/timeline?filter=expected" class="text-primary">view expectations</a>
+							} else {
+								<div class="text-secondary">expectations</div>
+							}
 						</div>
 					</div>
 				</div>
@@ -73,69 +101,122 @@ templ Dashboard(data DashboardData) {
 						<div class="d-flex align-items-center">
 							<div class="subheader">Overdue</div>
 						</div>
-						<div class="h1 mb-3">0</div>
+						<div class={ "h1", "mb-3", templ.KV("text-danger", data.OverdueCount > 0) }>{ fmt.Sprintf("%d", data.OverdueCount) }</div>
 						<div class="d-flex mb-2">
-							<div class="text-secondary">expectations</div>
+							if data.OverdueCount > 0 {
+								<a href="/timeline?filter=expected" class="text-danger">needs attention</a>
+							} else {
+								<div class="text-secondary">expectations</div>
+							}
 						</div>
 					</div>
 				</div>
 			</div>
 		</div>
-		<!-- Getting Started Section -->
-		<div class="row mt-4">
-			<div class="col-12">
-				<div class="card">
-					<div class="card-header">
-						<h3 class="card-title">Getting Started</h3>
+		if len(data.AccountSummaries) > 0 {
+			<!-- Account Balances Table -->
+			<div class="row mt-4">
+				<div class="col-12">
+					<div class="card">
+						<div class="card-header">
+							<h3 class="card-title">Account Balances</h3>
+							<div class="card-actions">
+								<a href="/accounts" class="btn btn-sm btn-ghost-secondary">Manage</a>
+							</div>
+						</div>
+						<div class="table-responsive">
+							<table class="table table-vcenter card-table">
+								<thead>
+									<tr>
+										<th>Account</th>
+										<th>Institution</th>
+										<th>Type</th>
+										<th class="text-end">Balance</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, acct := range data.AccountSummaries {
+										<tr>
+											<td>
+												<a href={ templ.SafeURL(fmt.Sprintf("/timeline?account=%s", acct.ID)) } class="text-reset fw-bold">
+													{ acct.Name }
+												</a>
+											</td>
+											<td class="text-secondary">{ acct.Institution }</td>
+											<td>
+												<span class={ fmt.Sprintf("badge bg-%s-lt", acct.TypeColor) }>
+													<i class={ fmt.Sprintf("ti %s me-1", acct.TypeIcon) }></i>
+													{ acct.Type }
+												</span>
+											</td>
+											<td class="text-end fw-bold">
+												{ acct.FormattedBalance }
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
 					</div>
-					<div class="card-body">
-						<div class="row">
-							<div class="col-md-4">
-								<div class="card card-sm">
-									<div class="card-body">
-										<div class="row align-items-center">
-											<div class="col-auto">
-												<span class="bg-primary text-white avatar">
-													<i class="ti ti-building-bank"></i>
-												</span>
-											</div>
-											<div class="col">
-												<div class="font-weight-medium">1. Add Accounts</div>
-												<div class="text-secondary">Set up your bank accounts, credit cards, and wallets</div>
-											</div>
-										</div>
-									</div>
-								</div>
-							</div>
-							<div class="col-md-4">
-								<div class="card card-sm">
-									<div class="card-body">
-										<div class="row align-items-center">
-											<div class="col-auto">
-												<span class="bg-green text-white avatar">
-													<i class="ti ti-check"></i>
-												</span>
-											</div>
-											<div class="col">
-												<div class="font-weight-medium">2. Record Balances</div>
-												<div class="text-secondary">Add balance assertions to establish your starting point</div>
+				</div>
+			</div>
+		} else {
+			<!-- Getting Started Section (shown when no accounts yet) -->
+			<div class="row mt-4">
+				<div class="col-12">
+					<div class="card">
+						<div class="card-header">
+							<h3 class="card-title">Getting Started</h3>
+						</div>
+						<div class="card-body">
+							<div class="row">
+								<div class="col-md-4">
+									<div class="card card-sm">
+										<div class="card-body">
+											<div class="row align-items-center">
+												<div class="col-auto">
+													<span class="bg-primary text-white avatar">
+														<i class="ti ti-building-bank"></i>
+													</span>
+												</div>
+												<div class="col">
+													<div class="font-weight-medium">1. Add Accounts</div>
+													<div class="text-secondary">Set up your bank accounts, credit cards, and wallets</div>
+												</div>
 											</div>
 										</div>
 									</div>
 								</div>
-							</div>
-							<div class="col-md-4">
-								<div class="card card-sm">
-									<div class="card-body">
-										<div class="row align-items-center">
-											<div class="col-auto">
-												<span class="bg-yellow text-white avatar">
-													<i class="ti ti-calendar"></i>
-												</span>
+								<div class="col-md-4">
+									<div class="card card-sm">
+										<div class="card-body">
+											<div class="row align-items-center">
+												<div class="col-auto">
+													<span class="bg-green text-white avatar">
+														<i class="ti ti-check"></i>
+													</span>
+												</div>
+												<div class="col">
+													<div class="font-weight-medium">2. Record Balances</div>
+													<div class="text-secondary">Add balance assertions to establish your starting point</div>
+												</div>
 											</div>
-											<div class="col">
-												<div class="font-weight-medium">3. Add Expectations</div>
-												<div class="text-secondary">Plan recurring income and expenses</div>
+										</div>
+									</div>
+								</div>
+								<div class="col-md-4">
+									<div class="card card-sm">
+										<div class="card-body">
+											<div class="row align-items-center">
+												<div class="col-auto">
+													<span class="bg-yellow text-white avatar">
+														<i class="ti ti-calendar"></i>
+													</span>
+												</div>
+												<div class="col">
+													<div class="font-weight-medium">3. Add Expectations</div>
+													<div class="text-secondary">Plan recurring income and expenses</div>
+												</div>
 											</div>
 										</div>
 									</div>
@@ -145,7 +226,7 @@ templ Dashboard(data DashboardData) {
 					</div>
 				</div>
 			</div>
-		</div>
+		}
 		<!-- Quick Actions -->
 		<div class="row mt-4">
 			<div class="col-12">
@@ -164,7 +245,7 @@ templ Dashboard(data DashboardData) {
 							<a href="/entries/new?kind=balance_assertion" class="btn btn-outline-primary">
 								<i class="ti ti-check me-2"></i>Balance Assertion
 							</a>
-							<a href="/expectations/new" class="btn btn-outline-primary">
+							<a href="/entries/new?expectation=1" class="btn btn-outline-primary">
 								<i class="ti ti-calendar me-2"></i>New Expectation
 							</a>
 						</div>

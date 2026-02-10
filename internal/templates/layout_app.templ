@@ -32,6 +32,8 @@ type LayoutAppData struct {
 	UserName      string
 	UserEmail     string
 	Sidebar       *SidebarData
+	// AuthToken is the Pocketbase auth token, injected for client-side SSE subscriptions.
+	AuthToken string
 }
 
 func firstChar(s string) string {
@@ -254,6 +256,16 @@ templ LayoutApp(data LayoutAppData) {
 			<!-- Modal container for HTMX -->
 			<div id="modal-container"></div>
 			<script src="/assets/lib/tabler/tabler.min.js"></script>
+			<!-- Inject server-side context for real-time subscriptions via data attributes -->
+			if data.TeamID != "" && data.AuthToken != "" {
+				<div
+					id="tim-context"
+					data-team-id={ data.TeamID }
+					data-auth-token={ data.AuthToken }
+					style="display:none"
+				></div>
+				<script src="/assets/js/app.js"></script>
+			}
 		</body>
 	</html>
 }

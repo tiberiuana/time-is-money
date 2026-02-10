@@ -35,6 +35,16 @@ func setActiveTeam(e *core.RequestEvent, teamID string) {
 	})
 }
 
+// getAuthToken returns the raw Pocketbase auth token from the request cookie.
+// Returns empty string if not authenticated.
+func getAuthToken(e *core.RequestEvent) string {
+	cookie, err := e.Request.Cookie("pb_auth")
+	if err != nil || cookie.Value == "" {
+		return ""
+	}
+	return cookie.Value
+}
+
 // clearActiveTeam removes the team selection (used on logout).
 func clearActiveTeam(e *core.RequestEvent) {
 	e.SetCookie(&http.Cookie{

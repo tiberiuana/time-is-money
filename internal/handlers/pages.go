@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"time-is-money/internal/services"
 	"time-is-money/internal/templates"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -70,20 +71,38 @@ func showDashboard(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/teams")
 	}
 
+	// Mark any overdue expectations
+	_ = services.MarkOverdueExpectations(e.App, ctx.Team.Id)
+
 	// Get sidebar data
 	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
 
-	// Count total accounts for dashboard display
-	accountCount := 0
-	for _, inst := range sidebar.Institutions {
-		accountCount += len(inst.Accounts)
+	// Compute dashboard summary (net worth, account balances, expectation counts)
+	summary, err := services.GetDashboardSummary(e.App, ctx.Team.Id)
+	if err != nil {
+		return e.InternalServerError("", err)
 	}
 
 	// Convert sidebar data to template format
 	templateSidebar := convertSidebarData(sidebar)
+
+	// Convert account summaries to template format
+	var templateAccounts []templates.DashboardAccountRow
+	for _, a := range summary.AccountSummaries {
+		templateAccounts = append(templateAccounts, templates.DashboardAccountRow{
+			ID:               a.ID,
+			Name:             a.Name,
+			Type:             a.Type,
+			TypeIcon:         services.GetAccountTypeIcon(a.Type),
+			TypeColor:        services.GetAccountTypeColor(a.Type),
+			Institution:      a.Institution,
+			FormattedBalance: a.FormattedBalance,
+			IsAsset:          a.IsAsset,
+		})
+	}
 
 	html, err := templates.Render(templates.Dashboard(templates.DashboardData{
 		LayoutAppData: templates.LayoutAppData{
@@ -94,10 +113,15 @@ func showDashboard(e *core.RequestEvent) error {
 			BaseCurrency:  ctx.Team.GetString("base_currency"),
 			UserName:      ctx.User.GetString("name"),
 			UserEmail:     ctx.User.Email(),
+			AuthToken: getAuthToken(e),
 			Sidebar:       templateSidebar,
 			ActiveAccount: "",
 		},
-		AccountCount: accountCount,
+		NetWorthFormatted: summary.NetWorthFormatted,
+		AccountCount:      len(summary.AccountSummaries),
+		AccountSummaries:  templateAccounts,
+		PendingCount:      summary.PendingCount,
+		OverdueCount:      summary.OverdueCount,
 	}))
 	if err != nil {
 		return e.InternalServerError("", err)

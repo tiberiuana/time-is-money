@@ -1,0 +1,148 @@
+package templates
+
+import "fmt"
+
+// entryDetailModal renders a Bootstrap modal for a single timeline item.
+templ entryDetailModal(item TimelineItemView) {
+	<div
+		class="modal modal-blur fade"
+		id={ fmt.Sprintf("detail-%s", item.ID) }
+		tabindex="-1"
+		role="dialog"
+		aria-hidden="true"
+	>
+		<div class="modal-dialog modal-dialog-centered" role="document">
+			<div class="modal-content">
+				<div class="modal-header">
+					<div class="d-flex align-items-center gap-2">
+						<span class={ "avatar", "avatar-sm", getAvatarClass(item) }>
+							<i class={ "ti", item.KindIcon }></i>
+						</span>
+						<div>
+							<h5 class="modal-title mb-0">
+								if item.IsTransfer {
+									Transfer
+								} else {
+									{ item.KindLabel }
+								}
+							</h5>
+							<div class="text-secondary small">{ item.FullDate }</div>
+						</div>
+					</div>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+				</div>
+				<div class="modal-body">
+					<dl class="row mb-0">
+						if item.IsTransfer && item.PeerAccountName != "" {
+							<dt class="col-5">From / To</dt>
+							<dd class="col-7">{ item.AccountName } → { item.PeerAccountName }</dd>
+						} else if item.AccountName != "" {
+							<dt class="col-5">Account</dt>
+							<dd class="col-7">{ item.AccountName }</dd>
+						}
+						if item.Kind == "transaction" || item.Kind == "balance_assertion" {
+							<dt class="col-5">Amount</dt>
+							<dd class={ "col-7", "fw-bold", item.AmountClass }>{ item.FormattedAmount }</dd>
+						}
+						if item.Kind == "exchange_rate" {
+							<dt class="col-5">Rate</dt>
+							<dd class="col-7">
+								{ item.RateFormatted }
+								if item.FromCommodity != "" && item.ToCommodity != "" {
+									<span class="text-secondary small ms-1">({ item.FromCommodity } → { item.ToCommodity })</span>
+								}
+							</dd>
+						}
+						if item.Payee != "" {
+							<dt class="col-5">Payee</dt>
+							<dd class="col-7">{ item.Payee }</dd>
+						}
+						if item.Description != "" {
+							<dt class="col-5">Description</dt>
+							<dd class="col-7">{ item.Description }</dd>
+						}
+						if item.IsExpectation {
+							<dt class="col-5">Status</dt>
+							<dd class="col-7">
+								<span class={ fmt.Sprintf("badge bg-%s-lt", item.StatusColor) }>{ item.StatusLabel }</span>
+							</dd>
+						}
+						if item.SeriesID != "" {
+							<dt class="col-5">Series</dt>
+							<dd class="col-7">
+								<span class="badge bg-indigo-lt">
+									<i class="ti ti-refresh me-1"></i>Recurring
+								</span>
+							</dd>
+						}
+						if item.HasDiscrepancy {
+							<dt class="col-5">Discrepancy</dt>
+							<dd class="col-7 text-warning">
+								computed { item.DiscrepancyComputed }, diff { item.DiscrepancyDifference }
+							</dd>
+						}
+						if item.IsExpectation && item.Status == "matched" && item.MatchedEntryID != "" {
+							<dt class="col-5">Matched to</dt>
+							<dd class="col-7">
+								<a href={ templ.SafeURL(fmt.Sprintf("/entries/%s", item.MatchedEntryID)) } data-bs-dismiss="modal">
+									view entry
+								</a>
+							</dd>
+						}
+						if len(item.Tags) > 0 {
+							<dt class="col-5">Tags</dt>
+							<dd class="col-7">
+								for _, tag := range item.Tags {
+									@timelineTag(tag)
+								}
+							</dd>
+						}
+					</dl>
+					if item.IsExpectation && item.Status == "overdue" {
+						<hr/>
+						<div class="d-flex gap-2 flex-wrap">
+							<a href={ templ.SafeURL(fmt.Sprintf("/expectations/%s/confirm", item.ID)) } class="btn btn-sm btn-success" data-bs-dismiss="modal">
+								<i class="ti ti-check me-1"></i>Confirm
+							</a>
+							if len(item.MatchCandidates) > 0 {
+								<div x-data="{ open: false }">
+									<button type="button" class="btn btn-sm btn-outline-primary" @click="open = !open">
+										<i class="ti ti-link me-1"></i>Match to Existing
+									</button>
+									<div x-show="open" class="mt-2 p-2 border rounded bg-white">
+										<p class="small text-secondary mb-2">Select an entry to match:</p>
+										for _, c := range item.MatchCandidates {
+											<form action={ templ.SafeURL(fmt.Sprintf("/expectations/%s/match", item.ID)) } method="post" class="d-inline me-2 mb-1">
+												<input type="hidden" name="entry_id" value={ c.ID }/>
+												<button type="submit" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+													{ c.Date } { c.DisplayText } { c.Amount }
+												</button>
+											</form>
+										}
+									</div>
+								</div>
+							}
+							<form action={ templ.SafeURL(fmt.Sprintf("/expectations/%s/ignore", item.ID)) } method="post" class="d-inline">
+								<button type="submit" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+									<i class="ti ti-x me-1"></i>Ignore
+								</button>
+							</form>
+						</div>
+					}
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-secondary me-auto" data-bs-dismiss="modal">Close</button>
+					if item.IsTransfer && item.TransferEditURL != "" {
+						<a href={ templ.SafeURL(item.TransferEditURL) } class="btn btn-primary" data-bs-dismiss="modal">
+							<i class="ti ti-edit me-1"></i>Edit Transfer
+						</a>
+					} else if !item.IsTransfer {
+						<a href={ templ.SafeURL(fmt.Sprintf("/entries/%s", item.ID)) } class="btn btn-primary" data-bs-dismiss="modal">
+							<i class="ti ti-edit me-1"></i>Edit
+						</a>
+					}
+				</div>
+			</div>
+		</div>
+	</div>
+}

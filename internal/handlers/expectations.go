@@ -90,6 +90,7 @@ func showConfirmExpectation(e *core.RequestEvent) error {
 			BaseCurrency: ctx.Team.GetString("base_currency"),
 			UserName:     ctx.User.GetString("name"),
 			UserEmail:    ctx.User.Email(),
+			AuthToken: getAuthToken(e),
 			Sidebar:      convertSidebarData(sidebar),
 		},
 		IsEdit:           false,

@@ -133,6 +133,12 @@ func GetTimelineItems(app core.App, filter TimelineFilter) ([]TimelineItem, erro
 	return items, nil
 }
 
+// BuildTimelineItemFromRecord is the exported wrapper around buildTimelineItem,
+// used by HTTP handlers that need to build a single item (e.g. the partial endpoint).
+func BuildTimelineItemFromRecord(app core.App, record *core.Record, teamID string) (TimelineItem, error) {
+	return buildTimelineItem(app, record, teamID)
+}
+
 // buildTimelineItem creates a TimelineItem from a record.
 func buildTimelineItem(app core.App, record *core.Record, teamID string) (TimelineItem, error) {
 	item := TimelineItem{

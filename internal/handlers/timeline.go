@@ -16,6 +16,9 @@ func registerTimelineRoutes(se *core.ServeEvent) {
 
 	// Account-scoped timeline (alternative route)
 	se.Router.GET("/accounts/{id}/timeline", requireAuth(requireTeam(showAccountTimeline)))
+
+	// Partial: single entry HTML fragment (used by real-time updates)
+	se.Router.GET("/partials/entry/{id}", requireAuth(requireTeam(getEntryPartial)))
 }
 
 // showTimeline displays the main timeline view.
@@ -88,6 +91,7 @@ func showTimeline(e *core.RequestEvent) error {
 			BaseCurrency:  ctx.Team.GetString("base_currency"),
 			UserName:      ctx.User.GetString("name"),
 			UserEmail:     ctx.User.Email(),
+			AuthToken: getAuthToken(e),
 			Sidebar:       templateSidebar,
 		},
 		Groups:              timelineGroups,
@@ -272,6 +276,18 @@ func convertTimelineItem(app core.App, teamID string, item services.TimelineItem
 		}
 	}
 
+	// Exchange rate display fields
+	fromCommodity := item.Record.GetString("from_commodity")
+	toCommodity := item.Record.GetString("to_commodity")
+	var rateFormatted string
+	if item.Kind == "exchange_rate" {
+		rate := int64(item.Record.GetFloat("rate"))
+		fromDec := services.GetCommodityDecimalsForEntry(app, teamID, fromCommodity)
+		rateFormatted = services.FormatAmount(rate, fromDec)
+	}
+
+	matchedEntryID := item.Record.GetString("matched_entry")
+
 	return templates.TimelineItemView{
 		ID:                    item.Record.Id,
 		IsExpectation:         item.IsExpectation,
@@ -279,6 +295,7 @@ func convertTimelineItem(app core.App, teamID string, item services.TimelineItem
 		KindLabel:             services.GetKindLabel(item.Kind),
 		KindIcon:              services.GetKindIcon(item.Kind),
 		Date:                  item.Date.Format("15:04"),
+		FullDate:              item.Date.Format("2006-01-02 15:04"),
 		AccountID:             "",
 		AccountName:           item.AccountName,
 		FormattedAmount:       formattedAmount,
@@ -297,6 +314,43 @@ func convertTimelineItem(app core.App, teamID string, item services.TimelineItem
 		TransferEditURL:       transferEditURL,
 		PeerAccountName:       item.PeerAccountName,
 		MatchCandidates:       matchCandidates,
+		MatchedEntryID:        matchedEntryID,
 		SeriesID:              item.Record.GetString("series_id"),
+		FromCommodity:         fromCommodity,
+		ToCommodity:           toCommodity,
+		RateFormatted:         rateFormatted,
 	}
+}
+
+// getEntryPartial returns a rendered HTML fragment for a single entry/expectation.
+// Used by real-time SSE updates to refresh individual timeline rows without a page reload.
+func getEntryPartial(e *core.RequestEvent) error {
+	ctx, err := getTeamContext(e)
+	if err != nil {
+		return e.Redirect(http.StatusFound, "/teams")
+	}
+
+	entryID := e.Request.PathValue("id")
+	record, err := e.App.FindRecordById("entries", entryID)
+	if err != nil {
+		return e.NotFoundError("entry not found", nil)
+	}
+
+	// Verify the entry belongs to the current team
+	if record.GetString("team") != ctx.Team.Id {
+		return e.ForbiddenError("", nil)
+	}
+
+	item, err := services.BuildTimelineItemFromRecord(e.App, record, ctx.Team.Id)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+
+	view := convertTimelineItem(e.App, ctx.Team.Id, item)
+
+	html, err := templates.Render(templates.TimelineItemPartial(view))
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	return e.HTML(http.StatusOK, html)
 }
