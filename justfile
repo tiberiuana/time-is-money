@@ -10,6 +10,10 @@ build:
     templ generate
     CGO_ENABLED=0 go build -o {{app_name}} .
 
+# Seed the database with test data (scale: 1, 10, 100, 1000)
+seed scale="1":
+    go run . seed --scale={{scale}}
+
 # Remove build artifacts and data directory
 clean:
     rm -f {{app_name}}
