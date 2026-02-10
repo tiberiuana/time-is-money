@@ -25,6 +25,9 @@ func showTimeline(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/teams")
 	}
 
+	// Mark any overdue expectations on each page load (cheap operation)
+	_ = services.MarkOverdueExpectations(e.App, ctx.Team.Id)
+
 	// Get sidebar data
 	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
 	if err != nil {
@@ -52,6 +55,9 @@ func showTimeline(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 
+	// Deduplicate transfer pairs: only show the source (negative) side
+	items = deduplicateTransfers(items)
+
 	// Get team timezone
 	loc := getTeamLocation(ctx.Team)
 
@@ -69,8 +75,8 @@ func showTimeline(e *core.RequestEvent) error {
 
 	// Build template data
 	templateSidebar := convertSidebarData(sidebar)
-	timelineItems := buildTimelineViewItems(items)
-	timelineGroups := buildTimelineViewGroups(groups)
+	timelineItems := buildTimelineViewItems(e.App, ctx.Team.Id, items)
+	timelineGroups := buildTimelineViewGroups(e.App, ctx.Team.Id, groups)
 
 	html, err := templates.Render(templates.Timeline(templates.TimelineData{
 		LayoutAppData: templates.LayoutAppData{
@@ -125,21 +131,21 @@ func buildTimelineTitle(accountName string) string {
 }
 
 // buildTimelineViewItems converts service items to template items.
-func buildTimelineViewItems(items []services.TimelineItem) []templates.TimelineItemView {
+func buildTimelineViewItems(app core.App, teamID string, items []services.TimelineItem) []templates.TimelineItemView {
 	views := make([]templates.TimelineItemView, len(items))
 	for i, item := range items {
-		views[i] = convertTimelineItem(item)
+		views[i] = convertTimelineItem(app, teamID, item)
 	}
 	return views
 }
 
 // buildTimelineViewGroups converts service groups to template groups.
-func buildTimelineViewGroups(groups []services.TimelineGroup) []templates.TimelineGroupView {
+func buildTimelineViewGroups(app core.App, teamID string, groups []services.TimelineGroup) []templates.TimelineGroupView {
 	views := make([]templates.TimelineGroupView, len(groups))
 	for i, group := range groups {
 		items := make([]templates.TimelineItemView, len(group.Items))
 		for j, item := range group.Items {
-			items[j] = convertTimelineItem(item)
+			items[j] = convertTimelineItem(app, teamID, item)
 		}
 		views[i] = templates.TimelineGroupView{
 			DateLabel: group.DateLabel,
@@ -149,11 +155,36 @@ func buildTimelineViewGroups(groups []services.TimelineGroup) []templates.Timeli
 	return views
 }
 
+// deduplicateTransfers removes the destination (positive) side of transfer pairs,
+// keeping only the source (negative) side so transfers appear once in the timeline.
+func deduplicateTransfers(items []services.TimelineItem) []services.TimelineItem {
+	// Collect all linked entry IDs that are the positive side of a transfer
+	skipIDs := make(map[string]bool)
+	for _, item := range items {
+		if item.IsTransfer && item.Amount < 0 {
+			// This is the source side; mark its peer (destination) to skip
+			skipIDs[item.LinkedEntryID] = true
+		}
+	}
+	result := make([]services.TimelineItem, 0, len(items))
+	for _, item := range items {
+		if skipIDs[item.Record.Id] {
+			continue
+		}
+		result = append(result, item)
+	}
+	return result
+}
+
 // convertTimelineItem converts a service item to a template view.
-func convertTimelineItem(item services.TimelineItem) templates.TimelineItemView {
-	// Format amount
+func convertTimelineItem(app core.App, teamID string, item services.TimelineItem) templates.TimelineItemView {
+	// Format amount - for transfers show the absolute value
+	displayAmount := item.Amount
+	if item.IsTransfer && displayAmount < 0 {
+		displayAmount = -displayAmount
+	}
 	formattedAmount := services.FormatAmountWithSymbol(
-		item.Amount,
+		displayAmount,
 		item.Commodity.Decimals,
 		item.Commodity.Code,
 		item.Commodity.Symbol,
@@ -162,8 +193,9 @@ func convertTimelineItem(item services.TimelineItem) templates.TimelineItemView 
 	// Get sign class for amount coloring
 	var amountClass string
 	if item.Kind == "balance_assertion" {
-		// Balance assertions are always neutral colored
 		amountClass = "text-primary"
+	} else if item.IsTransfer {
+		amountClass = "text-secondary"
 	} else if item.Amount > 0 {
 		amountClass = "text-success"
 	} else if item.Amount < 0 {
@@ -208,6 +240,38 @@ func convertTimelineItem(item services.TimelineItem) templates.TimelineItemView 
 		)
 	}
 
+	// Transfer edit URL: only set on the source (negative) side
+	var transferEditURL string
+	if item.IsTransfer && item.Amount < 0 {
+		transferEditURL = "/transfers/" + item.Record.Id
+	}
+
+	// Build match candidates for overdue expectations
+	var matchCandidates []templates.MatchCandidateView
+	if item.IsExpectation && item.Status == "overdue" {
+		candidates, _ := services.GetMatchCandidates(app, teamID, item.Record)
+		for _, c := range candidates {
+			cCommodity := c.GetString("commodity")
+			cDecimals := services.GetCommodityDecimalsForEntry(app, teamID, cCommodity)
+			cAmount := int64(c.GetFloat("amount"))
+			cFormatted := services.FormatAmountWithSymbol(cAmount, cDecimals, cCommodity, cCommodity)
+			cDate := c.GetDateTime("date").Time().Format("2006-01-02")
+			cDesc := c.GetString("description")
+			if cDesc == "" {
+				cDesc = c.GetString("payee")
+			}
+			if cDesc == "" {
+				cDesc = services.GetKindLabel(c.GetString("kind"))
+			}
+			matchCandidates = append(matchCandidates, templates.MatchCandidateView{
+				ID:          c.Id,
+				DisplayText: cDesc,
+				Date:        cDate,
+				Amount:      cFormatted,
+			})
+		}
+	}
+
 	return templates.TimelineItemView{
 		ID:                    item.Record.Id,
 		IsExpectation:         item.IsExpectation,
@@ -229,5 +293,10 @@ func convertTimelineItem(item services.TimelineItem) templates.TimelineItemView 
 		HasDiscrepancy:        hasDiscrepancy,
 		DiscrepancyComputed:   discrepancyComputed,
 		DiscrepancyDifference: discrepancyDifference,
+		IsTransfer:            item.IsTransfer,
+		TransferEditURL:       transferEditURL,
+		PeerAccountName:       item.PeerAccountName,
+		MatchCandidates:       matchCandidates,
+		SeriesID:              item.Record.GetString("series_id"),
 	}
 }

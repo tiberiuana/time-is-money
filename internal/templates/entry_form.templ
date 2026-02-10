@@ -29,6 +29,21 @@ type EntryFormData struct {
 	Description   string
 	SelectedTags  []TagOption
 	IsExpectation bool
+	// If set, creating this entry will confirm (link to) this expectation ID
+	ConfirmExpID string
+
+	// Recurrence fields (for expectations)
+	IsRecurring    bool
+	RecurFrequency string // "daily","weekly","monthly","yearly"
+	RecurInterval  string // "1","2", etc.
+	RecurEndType   string // "never","count","date"
+	RecurEndCount  string
+	RecurEndDate   string
+	RecurByDay     string // "MO,WE" etc.
+	RecurByMonthDay string // "1" = 1st of month
+
+	// Series info (when editing a recurring expectation)
+	SeriesID string
 
 	// Options for selects
 	Accounts    []AccountOption
@@ -51,8 +66,12 @@ templ EntryForm(data EntryFormData) {
 				</div>
 				<div class="col-auto">
 					<h2 class="page-title">
-						if data.IsEdit {
+						if data.IsEdit && data.IsExpectation {
+							Edit Expectation
+						} else if data.IsEdit {
 							Edit Entry
+						} else if data.IsExpectation {
+							New Expectation
 						} else {
 							New Entry
 						}
@@ -83,6 +102,34 @@ templ EntryForm(data EntryFormData) {
 							</div>
 						}
 						<form action={ entryFormAction(data.IsEdit, data.EntryID) } method="post" autocomplete="off">
+							if data.ConfirmExpID != "" {
+								<input type="hidden" name="confirm_exp_id" value={ data.ConfirmExpID }/>
+								<div class="alert alert-info mb-3">
+									<i class="ti ti-info-circle me-2"></i>
+									Confirming expectation — edit the fields below to reflect what actually happened, then save.
+								</div>
+							}
+							<!-- Expectation toggle -->
+							if !data.IsEdit || data.IsExpectation {
+								<div class="mb-3">
+									<div class="form-check form-switch">
+										<input
+											class="form-check-input"
+											type="checkbox"
+											id="is_expectation"
+											name="is_expectation"
+											value="1"
+											if data.IsExpectation {
+												checked
+											}
+										/>
+										<label class="form-check-label" for="is_expectation">
+											<strong>This is an expectation</strong>
+											<span class="text-secondary ms-1">(anticipated future entry)</span>
+										</label>
+									</div>
+								</div>
+							}
 							<!-- Kind selector -->
 							<div class="mb-3">
 								<label class="form-label required">Entry Kind</label>
@@ -298,12 +345,95 @@ templ EntryForm(data EntryFormData) {
 									</p>
 								}
 							</div>
+							<!-- Recurrence (expectations only, new only) -->
+							if data.IsExpectation && !data.IsEdit {
+								<div class="mb-3 border rounded p-3">
+									<div class="form-check form-switch mb-3">
+										<input
+											class="form-check-input"
+											type="checkbox"
+											id="is_recurring"
+											name="is_recurring"
+											value="1"
+											x-model="isRecurring"
+											if data.IsRecurring {
+												checked
+											}
+										/>
+										<label class="form-check-label" for="is_recurring">
+											<strong>Repeat</strong>
+										</label>
+									</div>
+									<div x-show="isRecurring">
+										<div class="row g-2 mb-2">
+											<div class="col-sm-4">
+												<label class="form-label" for="recur_frequency">Frequency</label>
+												<select class="form-select" id="recur_frequency" name="recur_frequency">
+													<option value="daily" if data.RecurFrequency == "daily" { selected }>Daily</option>
+													<option value="weekly" if data.RecurFrequency == "weekly" || data.RecurFrequency == "" { selected }>Weekly</option>
+													<option value="monthly" if data.RecurFrequency == "monthly" { selected }>Monthly</option>
+													<option value="yearly" if data.RecurFrequency == "yearly" { selected }>Yearly</option>
+												</select>
+											</div>
+											<div class="col-sm-4">
+												<label class="form-label" for="recur_interval">Every</label>
+												<div class="input-group">
+													<input type="number" class="form-control" id="recur_interval" name="recur_interval" min="1" max="99"
+														value={ recurrenceDefault(data.RecurInterval, "1") }
+													/>
+													<span class="input-group-text">period(s)</span>
+												</div>
+											</div>
+											<div class="col-sm-4">
+												<label class="form-label" for="recur_by_month_day">Day of month</label>
+												<input type="number" class="form-control" id="recur_by_month_day" name="recur_by_month_day"
+													min="1" max="31" placeholder="e.g. 1"
+													value={ data.RecurByMonthDay }
+												/>
+												<small class="form-hint">For monthly only.</small>
+											</div>
+										</div>
+										<div class="row g-2">
+											<div class="col-sm-4">
+												<label class="form-label" for="recur_end_type">Ends</label>
+												<select class="form-select" id="recur_end_type" name="recur_end_type" x-model="recurEndType">
+													<option value="never" if data.RecurEndType == "never" || data.RecurEndType == "" { selected }>Never</option>
+													<option value="count" if data.RecurEndType == "count" { selected }>After N occurrences</option>
+													<option value="date" if data.RecurEndType == "date" { selected }>By date</option>
+												</select>
+											</div>
+											<div class="col-sm-4" x-show="recurEndType === 'count'">
+												<label class="form-label" for="recur_end_count">Occurrences</label>
+												<input type="number" class="form-control" id="recur_end_count" name="recur_end_count"
+													min="1" max="999" placeholder="e.g. 12"
+													value={ data.RecurEndCount }
+												/>
+											</div>
+											<div class="col-sm-4" x-show="recurEndType === 'date'">
+												<label class="form-label" for="recur_end_date">End date</label>
+												<input type="date" class="form-control" id="recur_end_date" name="recur_end_date"
+													value={ data.RecurEndDate }
+												/>
+											</div>
+										</div>
+									</div>
+								</div>
+							}
+							if data.SeriesID != "" {
+								<div class="alert alert-info mb-3">
+									<i class="ti ti-refresh me-2"></i>
+									This is part of a recurring series.
+									<a href={ templ.SafeURL(fmt.Sprintf("/series/%s/cancel", data.SeriesID)) } class="ms-2 text-danger small" onclick="return confirm('Cancel all future occurrences in this series?')">Cancel future occurrences</a>
+								</div>
+							}
 							<!-- Submit -->
 							<div class="mb-3">
 								<button type="submit" class="btn btn-primary">
 									<i class="ti ti-check me-2"></i>
 									if data.IsEdit {
 										Save Changes
+									} else if data.IsExpectation {
+										Create Expectation
 									} else {
 										Create Entry
 									}
@@ -411,6 +541,13 @@ func isTagSelected(tagID string, selectedTags []TagOption) bool {
 	return false
 }
 
+func recurrenceDefault(val, def string) string {
+	if val == "" {
+		return def
+	}
+	return val
+}
+
 func entryFormData(data EntryFormData) string {
 	kind := data.Kind
 	if kind == "" {
@@ -421,5 +558,13 @@ func entryFormData(data EntryFormData) string {
 		accountID = data.DefaultAccountID
 	}
 	commodity := data.Commodity
-	return fmt.Sprintf("{ kind: '%s', accountID: '%s', commodity: '%s', onAccountChange() { const sel = this.$el.querySelector('#account'); const opt = sel.options[sel.selectedIndex]; if (opt && opt.dataset.currency) { this.commodity = opt.dataset.currency; } } }", kind, accountID, commodity)
+	isRecurring := "false"
+	if data.IsRecurring {
+		isRecurring = "true"
+	}
+	recurEndType := data.RecurEndType
+	if recurEndType == "" {
+		recurEndType = "never"
+	}
+	return fmt.Sprintf("{ kind: '%s', accountID: '%s', commodity: '%s', isRecurring: %s, recurEndType: '%s', onAccountChange() { const sel = this.$el.querySelector('#account'); const opt = sel.options[sel.selectedIndex]; if (opt && opt.dataset.currency) { this.commodity = opt.dataset.currency; } } }", kind, accountID, commodity, isRecurring, recurEndType)
 }

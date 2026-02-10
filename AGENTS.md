@@ -17,3 +17,7 @@ Implementation details and decisions are documented in /docs/implementation.md. 
 # Pocketbase
 
 When running the app (based on PocketBase), always pass the right options so it doesn't open a browser.
+
+# Just
+
+To build the project, run `just build`. It compiles templ templates and builds the executable.

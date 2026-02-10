@@ -22,6 +22,11 @@ type TimelineItem struct {
 	Status        string // For expectations: pending, overdue, matched, ignored
 	Tags          []*core.Record
 	Discrepancy   *Discrepancy // Non-nil for balance assertions with a discrepancy
+	// Transfer fields
+	IsTransfer      bool
+	LinkedEntryID   string
+	PeerAccount     *core.Record
+	PeerAccountName string
 }
 
 // CommodityDisplay holds display info for a commodity.
@@ -177,6 +182,24 @@ func buildTimelineItem(app core.App, record *core.Record, teamID string) (Timeli
 		discrepancy, err := CheckDiscrepancy(app, teamID, record)
 		if err == nil {
 			item.Discrepancy = discrepancy
+		}
+	}
+
+	// Load transfer peer info
+	linkedID := record.GetString("linked_entry")
+	if linkedID != "" && item.Kind == "transaction" {
+		item.IsTransfer = true
+		item.LinkedEntryID = linkedID
+		peer, err := app.FindRecordById("entries", linkedID)
+		if err == nil {
+			peerAccountID := peer.GetString("account")
+			if peerAccountID != "" {
+				peerAccount, err := app.FindRecordById("accounts", peerAccountID)
+				if err == nil {
+					item.PeerAccount = peerAccount
+					item.PeerAccountName = peerAccount.GetString("name")
+				}
+			}
 		}
 	}
 

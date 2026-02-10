@@ -25,6 +25,22 @@ type TimelineItemView struct {
 	HasDiscrepancy          bool
 	DiscrepancyComputed     string // Formatted computed balance
 	DiscrepancyDifference   string // Formatted difference
+	// Transfer display
+	IsTransfer      bool
+	TransferEditURL string // URL to edit the transfer (set on the source side)
+	PeerAccountName string // The other account in a transfer
+	// Expectation reconciliation
+	MatchCandidates []MatchCandidateView // Entries available for manual matching
+	// Recurring series info
+	SeriesID string
+}
+
+// MatchCandidateView is an entry that can be matched to an expectation.
+type MatchCandidateView struct {
+	ID          string
+	DisplayText string
+	Date        string
+	Amount      string
 }
 
 // TimelineTagView represents a tag for display.
@@ -68,6 +84,12 @@ templ Timeline(data TimelineData) {
 				</div>
 				<div class="col-auto ms-auto d-flex gap-2">
 					<!-- Quick Add Buttons -->
+					<a href="/transfers/new" class="btn btn-outline-primary">
+						<i class="ti ti-transfer me-2"></i>Transfer
+					</a>
+					<a href="/entries/new?expectation=1" class="btn btn-outline-secondary">
+						<i class="ti ti-clock me-2"></i>Expectation
+					</a>
 					<a href="/entries/new" class="btn btn-primary">
 						<i class="ti ti-plus me-2"></i>New Entry
 					</a>
@@ -213,11 +235,23 @@ templ timelineItem(item TimelineItemView) {
 			<div class="col">
 				<div class="d-flex align-items-center">
 					<span class="fw-bold">
-						{ item.DisplayText }
+						if item.IsTransfer && item.PeerAccountName != "" {
+							{ item.AccountName } → { item.PeerAccountName }
+						} else {
+							{ item.DisplayText }
+						}
 					</span>
+					if item.IsTransfer {
+						<span class="badge bg-teal-lt ms-2">Transfer</span>
+					}
 					if item.IsExpectation {
 						<span class={ "badge", fmt.Sprintf("bg-%s-lt", item.StatusColor), "ms-2" }>
 							{ item.StatusLabel }
+						</span>
+					}
+					if item.SeriesID != "" {
+						<span class="badge bg-indigo-lt ms-2">
+							<i class="ti ti-refresh me-1"></i>Recurring
 						</span>
 					}
 					if item.HasDiscrepancy {
@@ -234,8 +268,12 @@ templ timelineItem(item TimelineItemView) {
 					}
 				</div>
 				<div class="text-secondary small">
-					<span>{ item.KindLabel }</span>
-					if item.AccountName != "" {
+					if item.IsTransfer {
+						<span>Transfer</span>
+					} else {
+						<span>{ item.KindLabel }</span>
+					}
+					if item.AccountName != "" && !item.IsTransfer {
 						<span class="mx-1">•</span>
 						<span>{ item.AccountName }</span>
 					}
@@ -246,6 +284,10 @@ templ timelineItem(item TimelineItemView) {
 					if item.HasDiscrepancy {
 						<span class="mx-1">•</span>
 						<span class="text-warning">computed { item.DiscrepancyComputed }, diff { item.DiscrepancyDifference }</span>
+					}
+					if item.Description != "" {
+						<span class="mx-1">•</span>
+						<span>{ item.Description }</span>
 					}
 				</div>
 			</div>
@@ -263,11 +305,52 @@ templ timelineItem(item TimelineItemView) {
 			</div>
 			<!-- Actions -->
 			<div class="col-auto">
-				<a href={ templ.SafeURL(fmt.Sprintf("/entries/%s", item.ID)) } class="btn btn-ghost-secondary btn-icon" title="View">
-					<i class="ti ti-eye"></i>
-				</a>
+				if item.IsTransfer && item.TransferEditURL != "" {
+					<a href={ templ.SafeURL(item.TransferEditURL) } class="btn btn-ghost-secondary btn-icon" title="Edit Transfer">
+						<i class="ti ti-eye"></i>
+					</a>
+				} else if !item.IsTransfer {
+					<a href={ templ.SafeURL(fmt.Sprintf("/entries/%s", item.ID)) } class="btn btn-ghost-secondary btn-icon" title="View">
+						<i class="ti ti-eye"></i>
+					</a>
+				}
 			</div>
 		</div>
+		<!-- Overdue expectation actions -->
+		if item.IsExpectation && item.Status == "overdue" {
+			<div class="row mt-2 pt-2 border-top">
+				<div class="col">
+					<div class="d-flex gap-2 flex-wrap">
+						<a href={ templ.SafeURL(fmt.Sprintf("/expectations/%s/confirm", item.ID)) } class="btn btn-sm btn-success">
+							<i class="ti ti-check me-1"></i>Confirm
+						</a>
+						if len(item.MatchCandidates) > 0 {
+							<div x-data="{ open: false }">
+								<button type="button" class="btn btn-sm btn-outline-primary" @click="open = !open">
+									<i class="ti ti-link me-1"></i>Match to Existing
+								</button>
+								<div x-show="open" class="mt-2 p-2 border rounded bg-white">
+									<p class="small text-secondary mb-2">Select an entry to match:</p>
+									for _, c := range item.MatchCandidates {
+										<form action={ templ.SafeURL(fmt.Sprintf("/expectations/%s/match", item.ID)) } method="post" class="d-inline me-2 mb-1">
+											<input type="hidden" name="entry_id" value={ c.ID }/>
+											<button type="submit" class="btn btn-sm btn-outline-secondary">
+												{ c.Date } { c.DisplayText } { c.Amount }
+											</button>
+										</form>
+									}
+								</div>
+							</div>
+						}
+						<form action={ templ.SafeURL(fmt.Sprintf("/expectations/%s/ignore", item.ID)) } method="post" class="d-inline">
+							<button type="submit" class="btn btn-sm btn-outline-secondary">
+								<i class="ti ti-x me-1"></i>Ignore
+							</button>
+						</form>
+					</div>
+				</div>
+			</div>
+		}
 	</div>
 }
 

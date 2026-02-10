@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -64,6 +65,9 @@ func showCreateEntry(e *core.RequestEvent) error {
 		kind = "transaction"
 	}
 
+	// expectation from query param (?expectation=1)
+	isExpectation := e.Request.URL.Query().Get("expectation") == "1"
+
 	// Pre-select account from query param
 	defaultAccountID := e.Request.URL.Query().Get("account")
 	defaultCommodity := ctx.Team.GetString("base_currency")
@@ -80,9 +84,14 @@ func showCreateEntry(e *core.RequestEvent) error {
 
 	templateSidebar := convertSidebarData(sidebar)
 
+	pageTitle := "New Entry"
+	if isExpectation {
+		pageTitle = "New Expectation"
+	}
+
 	html, err := templates.Render(templates.EntryForm(templates.EntryFormData{
 		LayoutAppData: templates.LayoutAppData{
-			Title:         "New Entry",
+			Title:         pageTitle,
 			ActiveNav:     "timeline",
 			ActiveAccount: defaultAccountID,
 			Team:          ctx.Team.GetString("name"),
@@ -93,6 +102,7 @@ func showCreateEntry(e *core.RequestEvent) error {
 			Sidebar:       templateSidebar,
 		},
 		IsEdit:           false,
+		IsExpectation:    isExpectation,
 		Kind:             kind,
 		Date:             today,
 		AccountID:        defaultAccountID,
@@ -132,9 +142,56 @@ func handleCreateEntry(e *core.RequestEvent) error {
 	}
 	record.Set("team", ctx.Team.Id)
 	record.Set("created_by", ctx.User.Id)
+	record.Set("is_expectation", input.IsExpectation)
+	if input.IsExpectation {
+		record.Set("status", "pending")
+	}
+
+	// Handle recurring expectations
+	isRecurring := e.Request.FormValue("is_recurring") == "1"
+	if input.IsExpectation && isRecurring {
+		recurInput := readRecurrenceInput(e)
+		parsedDate, _ := services.ParseEntryDate(input.Date)
+		ruleStr, err := services.BuildRRule(recurInput, parsedDate)
+		if err != nil {
+			return renderEntryFormError(e, ctx, nil, input, "Invalid recurrence rule: "+err.Error())
+		}
+		var endDate *time.Time
+		if recurInput.EndDate != "" {
+			t, err := time.Parse("2006-01-02", recurInput.EndDate)
+			if err == nil {
+				endDate = &t
+			}
+		}
+		// Set recurrence fields on template record before creating series
+		record.Set("recurrence_rule", ruleStr)
+		if endDate != nil {
+			record.Set("recurrence_end", *endDate)
+		}
+		_, err = services.CreateRecurringSeries(e.App, ctx.Team.Id, ctx.User.Id, record, ruleStr, endDate)
+		if err != nil {
+			return renderEntryFormError(e, ctx, nil, input, "Failed to create recurring series: "+err.Error())
+		}
+		return e.Redirect(http.StatusFound, "/timeline")
+	}
 
 	if err := e.App.Save(record); err != nil {
 		return renderEntryFormError(e, ctx, nil, input, "Failed to save entry")
+	}
+
+	// If confirming an expectation, link them; otherwise try auto-match
+	confirmExpID := e.Request.FormValue("confirm_exp_id")
+	if confirmExpID != "" {
+		if exp, err := e.App.FindRecordById("entries", confirmExpID); err == nil &&
+			exp.GetString("team") == ctx.Team.Id && exp.GetBool("is_expectation") {
+			exp.Set("status", "matched")
+			exp.Set("matched_entry", record.Id)
+			_ = e.App.Save(exp)
+			record.Set("matched_entry", confirmExpID)
+			_ = e.App.Save(record)
+		}
+	} else if !input.IsExpectation {
+		services.TryAutoMatch(e.App, ctx.Team.Id, record)
 	}
 
 	return e.Redirect(http.StatusFound, "/timeline")
@@ -315,6 +372,7 @@ func readEntryInput(e *core.RequestEvent) services.EntryInput {
 		Payee:         strings.TrimSpace(e.Request.FormValue("payee")),
 		Description:   strings.TrimSpace(e.Request.FormValue("description")),
 		TagIDs:        tagIDs,
+		IsExpectation: e.Request.FormValue("is_expectation") == "1",
 	}
 }
 
@@ -415,6 +473,7 @@ func renderEntryFormError(e *core.RequestEvent, ctx *TeamContext, entry *core.Re
 		},
 		Error:         errorMsg,
 		IsEdit:        isEdit,
+		IsExpectation: input.IsExpectation,
 		EntryID:       entryID,
 		Kind:          input.Kind,
 		Date:          input.Date,
@@ -486,6 +545,45 @@ func buildTagOptionsFromIDs(allTags []*core.Record, ids []string) []templates.Ta
 func currentDateStr(team *core.Record) string {
 	loc := getTeamLocation(team)
 	return time.Now().In(loc).Format("2006-01-02")
+}
+
+// readRecurrenceInput parses recurrence form fields into a RecurrenceInput.
+func readRecurrenceInput(e *core.RequestEvent) services.RecurrenceInput {
+	interval := 1
+	if v := e.Request.FormValue("recur_interval"); v != "" {
+		if n, err := parseInt(v); err == nil && n > 0 {
+			interval = n
+		}
+	}
+	endCount := 0
+	if v := e.Request.FormValue("recur_end_count"); v != "" {
+		if n, err := parseInt(v); err == nil && n > 0 {
+			endCount = n
+		}
+	}
+	byMonthDay := 0
+	if v := e.Request.FormValue("recur_by_month_day"); v != "" {
+		if n, err := parseInt(v); err == nil && n >= 1 && n <= 31 {
+			byMonthDay = n
+		}
+	}
+	endType := e.Request.FormValue("recur_end_type")
+	return services.RecurrenceInput{
+		Frequency:   e.Request.FormValue("recur_frequency"),
+		Interval:    interval,
+		EndNever:    endType == "never" || endType == "",
+		EndCount:    endCount,
+		EndDate:     e.Request.FormValue("recur_end_date"),
+		ByDay:       e.Request.FormValue("recur_by_day"),
+		ByMonthDay:  byMonthDay,
+	}
+}
+
+// parseInt parses a string to int.
+func parseInt(s string) (int, error) {
+	var n int
+	_, err := fmt.Sscanf(s, "%d", &n)
+	return n, err
 }
 
 // titleForEntryForm returns the page title for the entry form.

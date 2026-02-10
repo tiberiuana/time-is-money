@@ -1,0 +1,269 @@
+package templates
+
+import "fmt"
+
+// TransferFormData holds data for the transfer create/edit form.
+type TransferFormData struct {
+	LayoutAppData
+	Error           string
+	IsEdit          bool
+	SourceEntryID   string // ID of the source (negative) entry when editing
+	SourceAccountID string
+	DestAccountID   string
+	Amount          string
+	Commodity       string
+	Date            string
+	Description     string
+
+	// Options
+	Accounts    []AccountOption
+	Commodities []CommodityOption
+}
+
+templ TransferForm(data TransferFormData) {
+	@LayoutApp(data.LayoutAppData) {
+		<!-- Page Title -->
+		<div class="page-header d-print-none mb-4">
+			<div class="row g-2 align-items-center">
+				<div class="col-auto">
+					<a href="/timeline" class="btn btn-ghost-secondary btn-icon me-2">
+						<i class="ti ti-arrow-left"></i>
+					</a>
+				</div>
+				<div class="col-auto">
+					<h2 class="page-title">
+						if data.IsEdit {
+							Edit Transfer
+						} else {
+							New Transfer
+						}
+					</h2>
+				</div>
+			</div>
+		</div>
+		<div class="row">
+			<div class="col-lg-8">
+				<div class="card">
+					<div class="card-header">
+						<h3 class="card-title">Transfer Details</h3>
+					</div>
+					<div class="card-body">
+						if data.Error != "" {
+							<div class="alert alert-danger alert-dismissible" role="alert">
+								<div class="d-flex">
+									<div><i class="ti ti-alert-circle me-2"></i></div>
+									<div>{ data.Error }</div>
+								</div>
+								<a class="btn-close" data-bs-dismiss="alert" aria-label="close"></a>
+							</div>
+						}
+						<form action={ transferFormAction(data.IsEdit, data.SourceEntryID) } method="post" autocomplete="off">
+							<!-- Date -->
+							<div class="mb-3">
+								<label class="form-label required" for="date">Date</label>
+								<input
+									type="date"
+									class="form-control"
+									id="date"
+									name="date"
+									value={ data.Date }
+									required
+								/>
+							</div>
+							<!-- Source Account -->
+							<div class="mb-3">
+								<label class="form-label required" for="source_account">From Account</label>
+								<select
+									class="form-select"
+									id="source_account"
+									name="source_account"
+									required
+								>
+									<option value="">Select source account...</option>
+									for _, a := range data.Accounts {
+										<option
+											value={ a.ID }
+											if a.ID == data.SourceAccountID {
+												selected
+											}
+											data-currency={ a.PrimaryCurrency }
+										>
+											if a.Institution != "" {
+												{ a.Institution } –
+											}
+											{ a.Name } ({ a.PrimaryCurrency })
+										</option>
+									}
+								</select>
+								<small class="form-hint">Money moves out of this account.</small>
+							</div>
+							<!-- Destination Account -->
+							<div class="mb-3">
+								<label class="form-label required" for="dest_account">To Account</label>
+								<select
+									class="form-select"
+									id="dest_account"
+									name="dest_account"
+									required
+								>
+									<option value="">Select destination account...</option>
+									for _, a := range data.Accounts {
+										<option
+											value={ a.ID }
+											if a.ID == data.DestAccountID {
+												selected
+											}
+										>
+											if a.Institution != "" {
+												{ a.Institution } –
+											}
+											{ a.Name } ({ a.PrimaryCurrency })
+										</option>
+									}
+								</select>
+								<small class="form-hint">Money moves into this account.</small>
+							</div>
+							<!-- Amount + Commodity -->
+							<div class="mb-3">
+								<label class="form-label required" for="amount">Amount</label>
+								<div class="input-group">
+									<input
+										type="text"
+										class="form-control"
+										id="amount"
+										name="amount"
+										placeholder="0.00"
+										value={ data.Amount }
+										required
+										inputmode="decimal"
+									/>
+									<select class="form-select" style="max-width: 120px;" id="commodity" name="commodity" required>
+										<option value="">Currency</option>
+										for _, c := range data.Commodities {
+											<option
+												value={ c.Code }
+												if c.Code == data.Commodity {
+													selected
+												}
+											>
+												{ c.Code }
+												if c.Symbol != "" {
+													({ c.Symbol })
+												}
+											</option>
+										}
+									</select>
+								</div>
+								<small class="form-hint">The amount being transferred (always positive).</small>
+							</div>
+							<!-- Description -->
+							<div class="mb-3">
+								<label class="form-label" for="description">Description</label>
+								<input
+									type="text"
+									class="form-control"
+									id="description"
+									name="description"
+									placeholder="Optional notes"
+									value={ data.Description }
+								/>
+							</div>
+							<!-- Submit -->
+							<div class="mb-3">
+								<button type="submit" class="btn btn-primary">
+									<i class="ti ti-check me-2"></i>
+									if data.IsEdit {
+										Save Changes
+									} else {
+										Create Transfer
+									}
+								</button>
+								<a href="/timeline" class="btn btn-ghost-secondary ms-2">Cancel</a>
+							</div>
+						</form>
+					</div>
+				</div>
+				if data.IsEdit {
+					<!-- Unlink Section -->
+					<div class="card mt-4">
+						<div class="card-header">
+							<h3 class="card-title">
+								<i class="ti ti-unlink me-2"></i>Unlink Transfer
+							</h3>
+						</div>
+						<div class="card-body">
+							<p class="text-secondary mb-3">
+								Convert this transfer back into two separate, unlinked transactions.
+							</p>
+							<form action={ templ.SafeURL(fmt.Sprintf("/transfers/%s/unlink", data.SourceEntryID)) } method="post" onsubmit="return confirm('Unlink this transfer? The two transactions will become independent entries.');">
+								<button type="submit" class="btn btn-outline-warning">
+									<i class="ti ti-unlink me-2"></i>Unlink Transfer
+								</button>
+							</form>
+						</div>
+					</div>
+					<!-- Delete Section -->
+					<div class="card mt-4 border-danger">
+						<div class="card-header">
+							<h3 class="card-title text-danger">
+								<i class="ti ti-trash me-2"></i>Delete Transfer
+							</h3>
+						</div>
+						<div class="card-body">
+							<p class="text-secondary mb-3">
+								Permanently delete both sides of this transfer. This cannot be undone.
+							</p>
+							<form action={ templ.SafeURL(fmt.Sprintf("/transfers/%s/delete", data.SourceEntryID)) } method="post" onsubmit="return confirm('Delete both sides of this transfer? This cannot be undone.');">
+								<button type="submit" class="btn btn-danger">
+									<i class="ti ti-trash me-2"></i>Delete Transfer
+								</button>
+							</form>
+						</div>
+					</div>
+				}
+			</div>
+			<!-- Help Panel -->
+			<div class="col-lg-4">
+				<div class="card">
+					<div class="card-header">
+						<h3 class="card-title">About Transfers</h3>
+					</div>
+					<div class="card-body">
+						<p class="text-secondary">
+							A transfer moves money from one account to another. It creates two linked transactions:
+						</p>
+						<ul class="text-secondary">
+							<li>A negative transaction in the source account (money out)</li>
+							<li>A positive transaction in the destination account (money in)</li>
+						</ul>
+						<p class="text-secondary mb-0">
+							Both transactions are linked and shown as a single transfer in the timeline.
+						</p>
+					</div>
+				</div>
+			</div>
+		</div>
+		<script>
+			// Auto-select commodity from source account
+			document.addEventListener('DOMContentLoaded', function() {
+				const sourceSelect = document.getElementById('source_account');
+				const commoditySelect = document.getElementById('commodity');
+				if (sourceSelect && commoditySelect) {
+					sourceSelect.addEventListener('change', function() {
+						const selected = sourceSelect.options[sourceSelect.selectedIndex];
+						if (selected && selected.dataset.currency) {
+							commoditySelect.value = selected.dataset.currency;
+						}
+					});
+				}
+			});
+		</script>
+	}
+}
+
+func transferFormAction(isEdit bool, sourceEntryID string) templ.SafeURL {
+	if isEdit {
+		return templ.SafeURL(fmt.Sprintf("/transfers/%s", sourceEntryID))
+	}
+	return "/transfers"
+}
