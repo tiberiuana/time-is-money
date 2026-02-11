@@ -359,12 +359,14 @@ func GetKindLabel(kind string) string {
 }
 
 // GetStatusColor returns the color class for an expectation status.
-func GetStatusColor(status string) string {
+// For pending expectations, it checks if the date has passed (overdue).
+func GetStatusColor(status string, date time.Time) string {
+	if status == "pending" && date.Before(time.Now()) {
+		return "red" // overdue
+	}
 	switch status {
 	case "pending":
 		return "blue"
-	case "overdue":
-		return "red"
 	case "matched":
 		return "green"
 	case "ignored":
@@ -375,12 +377,14 @@ func GetStatusColor(status string) string {
 }
 
 // GetStatusLabel returns a human-readable label for an expectation status.
-func GetStatusLabel(status string) string {
+// For pending expectations, it checks if the date has passed (overdue).
+func GetStatusLabel(status string, date time.Time) string {
+	if status == "pending" && date.Before(time.Now()) {
+		return "Overdue"
+	}
 	switch status {
 	case "pending":
 		return "Pending"
-	case "overdue":
-		return "Overdue"
 	case "matched":
 		return "Matched"
 	case "ignored":

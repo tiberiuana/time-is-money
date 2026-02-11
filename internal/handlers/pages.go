@@ -71,9 +71,6 @@ func showDashboard(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/teams")
 	}
 
-	// Mark any overdue expectations
-	_ = services.MarkOverdueExpectations(e.App, ctx.Team.Id)
-
 	// Get sidebar data
 	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
 	if err != nil {

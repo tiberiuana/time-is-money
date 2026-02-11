@@ -28,9 +28,6 @@ func showTimeline(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/teams")
 	}
 
-	// Mark any overdue expectations on each page load (cheap operation)
-	_ = services.MarkOverdueExpectations(e.App, ctx.Team.Id)
-
 	// Get sidebar data
 	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
 	if err != nil {
@@ -250,9 +247,10 @@ func convertTimelineItem(app core.App, teamID string, item services.TimelineItem
 		transferEditURL = "/transfers/" + item.Record.Id
 	}
 
-	// Build match candidates for overdue expectations
+	// Build match candidates for overdue expectations (pending with date in the past)
 	var matchCandidates []templates.MatchCandidateView
-	if item.IsExpectation && item.Status == "overdue" {
+	isOverdue := item.Status == "pending" && item.Date.Before(time.Now())
+	if item.IsExpectation && isOverdue {
 		candidates, _ := services.GetMatchCandidates(app, teamID, item.Record)
 		for _, c := range candidates {
 			cCommodity := c.GetString("commodity")
@@ -304,8 +302,8 @@ func convertTimelineItem(app core.App, teamID string, item services.TimelineItem
 		Description:           item.Description,
 		DisplayText:           displayText,
 		Status:                item.Status,
-		StatusLabel:           services.GetStatusLabel(item.Status),
-		StatusColor:           services.GetStatusColor(item.Status),
+		StatusLabel:           services.GetStatusLabel(item.Status, item.Date),
+		StatusColor:           services.GetStatusColor(item.Status, item.Date),
 		Tags:                  tags,
 		HasDiscrepancy:        hasDiscrepancy,
 		DiscrepancyComputed:   discrepancyComputed,

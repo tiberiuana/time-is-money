@@ -428,7 +428,7 @@ func entryDetailModal(item TimelineItemView) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if item.IsExpectation && item.Status == "overdue" {
+		if item.IsExpectation && item.StatusLabel == "Overdue" {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<hr><div class=\"d-flex gap-2 flex-wrap\"><a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

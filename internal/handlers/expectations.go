@@ -21,9 +21,6 @@ func registerExpectationRoutes(se *core.ServeEvent) {
 	// Ignore expectation
 	se.Router.POST("/expectations/{id}/ignore", requireAuth(requireTeam(handleIgnoreExpectation)))
 
-	// Mark overdue expectations (called internally; exposed for admin use)
-	se.Router.POST("/expectations/mark-overdue", requireAuth(requireTeam(handleMarkOverdue)))
-
 	// Cancel all future occurrences in a recurring series
 	se.Router.POST("/series/{id}/cancel", requireAuth(requireTeam(handleCancelSeries)))
 }
@@ -170,20 +167,6 @@ func handleIgnoreExpectation(e *core.RequestEvent) error {
 
 	exp.Set("status", "ignored")
 	if err := e.App.Save(exp); err != nil {
-		return e.InternalServerError("", err)
-	}
-
-	return e.Redirect(http.StatusFound, "/timeline")
-}
-
-// handleMarkOverdue updates pending expectations whose date has passed to "overdue".
-func handleMarkOverdue(e *core.RequestEvent) error {
-	ctx, err := getTeamContext(e)
-	if err != nil {
-		return e.Redirect(http.StatusFound, "/teams")
-	}
-
-	if err := services.MarkOverdueExpectations(e.App, ctx.Team.Id); err != nil {
 		return e.InternalServerError("", err)
 	}
 

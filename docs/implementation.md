@@ -167,7 +167,7 @@ A unified table for both actual entries and expectations. Expectations have `is_
 | tags | relation[] | → tags |
 | linked_entry | relation | → entries, for transfer pairs |
 | matched_entry | relation | → entries, links expectation ↔ actual entry |
-| status | select | "pending", "overdue", "matched", "ignored" (only for expectations) |
+| status | select | "pending", "matched", "ignored" (only for expectations). "Overdue" is computed at render time by checking if status="pending" and date < now |
 | series_id | text | Groups recurring expectations |
 | recurrence_rule | text | RRULE string (RFC 5545) |
 | recurrence_end | datetime | When to stop generating |

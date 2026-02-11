@@ -98,7 +98,7 @@ templ entryDetailModal(item TimelineItemView) {
 							</dd>
 						}
 					</dl>
-					if item.IsExpectation && item.Status == "overdue" {
+					if item.IsExpectation && item.StatusLabel == "Overdue" {
 						<hr/>
 						<div class="d-flex gap-2 flex-wrap">
 							<a href={ templ.SafeURL(fmt.Sprintf("/expectations/%s/confirm", item.ID)) } class="btn btn-sm btn-success" data-bs-dismiss="modal">

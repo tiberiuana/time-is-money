@@ -153,9 +153,6 @@ func showAccountDetail(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/accounts")
 	}
 
-	// Mark overdue expectations
-	_ = services.MarkOverdueExpectations(e.App, ctx.Team.Id)
-
 	sidebar, err := getSidebarData(e.App, ctx.Team.Id)
 	if err != nil {
 		return e.InternalServerError("", err)

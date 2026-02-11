@@ -6,33 +6,6 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
-// MarkOverdueExpectations updates pending expectations whose date has passed to "overdue".
-func MarkOverdueExpectations(app core.App, teamID string) error {
-	now := time.Now()
-
-	records, err := app.FindRecordsByFilter(
-		"entries",
-		"team = {:team} && is_expectation = true && status = 'pending' && date < {:now}",
-		"",
-		0, 0,
-		map[string]any{
-			"team": teamID,
-			"now":  now.Format(time.RFC3339),
-		},
-	)
-	if err != nil {
-		return err
-	}
-
-	for _, r := range records {
-		r.Set("status", "overdue")
-		if err := app.Save(r); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // TryAutoMatch checks if a newly created entry exactly matches a pending/overdue expectation
 // (same date, payee, amount, account, commodity) and links them if found.
 func TryAutoMatch(app core.App, teamID string, entry *core.Record) {
@@ -48,7 +21,7 @@ func TryAutoMatch(app core.App, teamID string, entry *core.Record) {
 	amount := int64(entry.GetFloat("amount"))
 	payee := entry.GetString("payee")
 
-	filter := "team = {:team} && is_expectation = true && (status = 'pending' || status = 'overdue') && matched_entry = '' && date >= {:start} && date <= {:end}"
+	filter := "team = {:team} && is_expectation = true && status = 'pending' && matched_entry = '' && date >= {:start} && date <= {:end}"
 	params := map[string]any{
 		"team":  teamID,
 		"start": windowStart.Format(time.RFC3339),
