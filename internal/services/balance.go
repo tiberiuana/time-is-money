@@ -27,7 +27,7 @@ func CalculateBalance(app core.App, teamID, accountID, commodity string, asOfDat
 			"team":      teamID,
 			"account":   accountID,
 			"commodity": commodity,
-			"date":      asOfDate,
+			"date":      asOfDate.UTC().Format("2006-01-02 15:04:05.000Z"),
 		},
 	)
 	if err != nil {
@@ -54,8 +54,8 @@ func CalculateBalance(app core.App, teamID, accountID, commodity string, asOfDat
 			"team":      teamID,
 			"account":   accountID,
 			"commodity": commodity,
-			"start":     startDate,
-			"end":       asOfDate,
+			"start":     startDate.UTC().Format("2006-01-02 15:04:05.000Z"),
+			"end":       asOfDate.UTC().Format("2006-01-02 15:04:05.000Z"),
 		},
 	)
 	if err != nil {
