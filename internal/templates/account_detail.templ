@@ -149,9 +149,26 @@ templ AccountDetail(data AccountDetailData) {
 			</div>
 		} else {
 			<div class="timeline-groups">
-				for _, group := range data.TimelineGroups {
-					@timelineGroup(group)
-				}
+				<div class="card">
+					<div class="table-responsive">
+						<table class="table table-sm table-hover table-vcenter card-table" style="font-size: 0.85rem;">
+							<thead>
+								<tr>
+									<th style="width: 7rem;">Date</th>
+									<th>Description</th>
+									<th style="width: 9rem;">Balance</th>
+									<th style="width: 8rem; text-align: right;">Amount</th>
+									<th style="width: 2.5rem;"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, group := range data.TimelineGroups {
+									@timelineGroupRowsSingleAccount(group)
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
 			</div>
 		}
 	}

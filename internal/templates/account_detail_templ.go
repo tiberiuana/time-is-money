@@ -477,17 +477,17 @@ func AccountDetail(data AccountDetailData) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"timeline-groups\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<div class=\"timeline-groups\"><div class=\"card\"><div class=\"table-responsive\"><table class=\"table table-sm table-hover table-vcenter card-table\" style=\"font-size: 0.85rem;\"><thead><tr><th style=\"width: 7rem;\">Date</th><th>Description</th><th style=\"width: 9rem;\">Balance</th><th style=\"width: 8rem; text-align: right;\">Amount</th><th style=\"width: 2.5rem;\"></th></tr></thead> <tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for _, group := range data.TimelineGroups {
-					templ_7745c5c3_Err = timelineGroup(group).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = timelineGroupRowsSingleAccount(group).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</tbody></table></div></div></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -92,69 +92,79 @@ templ Timeline(data TimelineData) {
 				<div class="col-auto ms-auto d-flex gap-2">
 					<!-- Quick Add Buttons -->
 					<a href="/transfers/new" class="btn btn-outline-primary">
-						<i class="ti ti-transfer me-2"></i>Transfer
+						<i class="ti ti-transfer me-2"></i>
+						Transfer
 					</a>
 					<a href="/entries/new?expectation=1" class="btn btn-outline-secondary">
-						<i class="ti ti-clock me-2"></i>Expectation
+						<i class="ti ti-clock me-2"></i>
+						Expectation
 					</a>
-					<a href="/entries/new" class="btn btn-primary">
-						<i class="ti ti-plus me-2"></i>New Entry
+					<a href={ "/entries/new?account=" + data.FilteredAccountID } class="btn btn-primary">
+						<i class="ti ti-plus me-2"></i>
+						New Entry
 					</a>
 				</div>
 			</div>
 		</div>
 		<!-- Filters -->
-		<div class="card mb-4">
-			<div class="card-body py-2">
-				<div class="row g-2 align-items-center">
-					<div class="col-auto">
-						<span class="text-secondary">Show:</span>
-					</div>
-					<div class="col-auto">
-						<div class="btn-group" role="group">
-							<a
-								href={ templ.SafeURL(buildTimelineURL("", data.FilteredAccountID)) }
-								class={ "btn btn-sm", templ.KV("btn-primary", data.FilterType == ""), templ.KV("btn-outline-primary", data.FilterType != "") }
-							>
-								All
-							</a>
-							<a
-								href={ templ.SafeURL(buildTimelineURL("entries", data.FilteredAccountID)) }
-								class={ "btn btn-sm", templ.KV("btn-primary", data.FilterType == "entries"), templ.KV("btn-outline-primary", data.FilterType != "entries") }
-							>
-								Entries Only
-							</a>
-							<a
-								href={ templ.SafeURL(buildTimelineURL("expected", data.FilteredAccountID)) }
-								class={ "btn btn-sm", templ.KV("btn-primary", data.FilterType == "expected"), templ.KV("btn-outline-primary", data.FilterType != "expected") }
-							>
-								Expected Only
-							</a>
-						</div>
-					</div>
-					if data.FilteredAccountID != "" {
-						<div class="col-auto">
-							<a href="/timeline" class="btn btn-sm btn-ghost-secondary">
-								<i class="ti ti-x me-1"></i>Clear Account Filter
-							</a>
-						</div>
-					}
-					<div class="col-auto ms-auto">
-						<span class="text-secondary small">
-							{ fmt.Sprintf("%d", data.TotalCount) } items
-						</span>
-					</div>
-				</div>
+		<div class="mb-3 d-flex align-items-center gap-3">
+			<div class="btn-group" role="group">
+				<a
+					href={ templ.SafeURL(buildTimelineURL("", data.FilteredAccountID)) }
+					class={ "btn", templ.KV("btn-primary", data.FilterType == ""), templ.KV("btn-outline-primary", data.FilterType != "") }
+				>
+					Show All
+				</a>
+				<a
+					href={ templ.SafeURL(buildTimelineURL("entries", data.FilteredAccountID)) }
+					class={ "btn", templ.KV("btn-primary", data.FilterType == "entries"), templ.KV("btn-outline-primary", data.FilterType != "entries") }
+				>
+					Entries
+				</a>
+				<a
+					href={ templ.SafeURL(buildTimelineURL("expected", data.FilteredAccountID)) }
+					class={ "btn", templ.KV("btn-primary", data.FilterType == "expected"), templ.KV("btn-outline-primary", data.FilterType != "expected") }
+				>
+					Expected
+				</a>
 			</div>
+			if data.FilteredAccountID != "" {
+				<a href="/timeline" class="btn btn-ghost-secondary">
+					<i class="ti ti-x me-1"></i>Clear Account Filter
+				</a>
+			}
+			<span class="text-secondary small ms-auto">
+				{ fmt.Sprintf("%d", data.TotalCount) } items
+			</span>
 		</div>
 		<!-- Timeline Content -->
 		if len(data.Groups) == 0 {
 			@timelineEmpty(data.FilterType)
 		} else {
 			<div class="timeline-groups">
-				for _, group := range data.Groups {
-					@timelineGroup(group)
-				}
+				<div class="card">
+					<div class="table-responsive">
+						<table class="table table-sm table-hover table-vcenter card-table" style="font-size: 0.85rem;">
+							<thead>
+								<tr>
+									<th style="width: 7rem;">Date</th>
+									if data.FilteredAccountID == "" {
+										<th style="width: 9rem;">Account</th>
+									}
+									<th>Description</th>
+									<th style="width: 9rem;">Balance</th>
+									<th style="width: 8rem; text-align: right;">Amount</th>
+									<th style="width: 2.5rem;"></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, group := range data.Groups {
+									@timelineGroupRows(group, data.FilteredAccountID == "")
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
 			</div>
 		}
 	}
@@ -206,127 +216,113 @@ templ timelineEmpty(filterType string) {
 	</div>
 }
 
-templ timelineGroup(group TimelineGroupView) {
-	<div class="card mb-3">
-		<div class="card-header">
-			<h3 class="card-title">{ group.DateLabel }</h3>
-			<div class="card-actions">
-				<span class="text-secondary small">
-					{ fmt.Sprintf("%d", len(group.Items)) }
-					if len(group.Items) == 1 {
-						item
-					} else {
-						items
-					}
-				</span>
-			</div>
-		</div>
-		<div class="list-group list-group-flush">
-			for _, item := range group.Items {
-				<div id={ fmt.Sprintf("entry-%s", item.ID) }>
-					@timelineItem(item)
-				</div>
-			}
-		</div>
-	</div>
+templ timelineGroupRows(group TimelineGroupView, showAccount bool) {
+	for _, item := range group.Items {
+		<tr id={ fmt.Sprintf("entry-%s", item.ID) } class={ templ.KV("table-info", item.IsExpectation) }>
+			@timelineItemCells(item, group.DateLabel, showAccount)
+		</tr>
+		@entryDetailModal(item)
+	}
 }
 
-templ timelineItem(item TimelineItemView) {
-	<div class={ "list-group-item", templ.KV("bg-azure-lt", item.IsExpectation) }>
-		<div class="row align-items-center">
-			<!-- Icon -->
-			<div class="col-auto">
-				<span class={ "avatar", "avatar-sm", getAvatarClass(item) }>
-					<i class={ "ti", item.KindIcon }></i>
+templ timelineGroupRowsSingleAccount(group TimelineGroupView) {
+	@timelineGroupRows(group, false)
+}
+
+templ timelineItemCells(item TimelineItemView, dateLabel string, showAccount bool) {
+	<!-- Date cell -->
+	<td style="white-space: nowrap;">
+		<div style="font-weight: 500;">{ dateLabel }</div>
+		if item.Date != "" && item.Date != "00:00" {
+			<div style="font-size: 0.75rem; color: var(--tblr-secondary);">{ item.Date }</div>
+		}
+	</td>
+	<!-- Account cell (only when showAccount) -->
+	if showAccount {
+		<td style="white-space: nowrap;">
+			if item.IsTransfer && item.PeerAccountName != "" {
+				<span class="text-secondary" style="font-size: 0.8rem;">
+					{ item.AccountName }<i class="ti ti-arrow-right mx-1" style="font-size: 0.7rem;"></i>{ item.PeerAccountName }
 				</span>
-			</div>
-			<!-- Main Content -->
-			<div class="col">
-				<div class="d-flex align-items-center">
-					<span class="fw-bold">
-						if item.IsTransfer && item.PeerAccountName != "" {
-							{ item.AccountName } → { item.PeerAccountName }
-						} else {
-							{ item.DisplayText }
-						}
-					</span>
-					if item.IsTransfer {
-						<span class="badge bg-teal-lt ms-2">Transfer</span>
-					}
-					if item.IsExpectation {
-						<span class={ "badge", fmt.Sprintf("bg-%s-lt", item.StatusColor), "ms-2" }>
-							{ item.StatusLabel }
-						</span>
-					}
-					if item.SeriesID != "" {
-						<span class="badge bg-indigo-lt ms-2">
-							<i class="ti ti-refresh me-1"></i>Recurring
-						</span>
-					}
-					if item.HasDiscrepancy {
-						<span class="badge bg-warning-lt ms-2" title={ fmt.Sprintf("Computed: %s, Difference: %s", item.DiscrepancyComputed, item.DiscrepancyDifference) }>
-							<i class="ti ti-alert-triangle me-1"></i>Discrepancy
-						</span>
-					}
-					if len(item.Tags) > 0 {
-						<div class="ms-2">
-							for _, tag := range item.Tags {
-								@timelineTag(tag)
-							}
-						</div>
-					}
-				</div>
-				<div class="text-secondary small">
-					if item.IsTransfer {
-						<span>Transfer</span>
-					} else {
-						<span>{ item.KindLabel }</span>
-					}
-					if item.AccountName != "" && !item.IsTransfer {
-						<span class="mx-1">•</span>
-						<span>{ item.AccountName }</span>
-					}
-					if item.Date != "" && item.Date != "00:00" {
-						<span class="mx-1">•</span>
-						<span>{ item.Date }</span>
-					}
-					if item.HasDiscrepancy {
-						<span class="mx-1">•</span>
-						<span class="text-warning">computed { item.DiscrepancyComputed }, diff { item.DiscrepancyDifference }</span>
-					}
-					if item.Description != "" {
-						<span class="mx-1">•</span>
-						<span>{ item.Description }</span>
-					}
-				</div>
-			</div>
-			<!-- Amount -->
-			<div class="col-auto">
-				if item.Kind == "transaction" || item.Kind == "balance_assertion" {
-					<span class={ "fs-4", "fw-bold", item.AmountClass }>
-						{ item.FormattedAmount }
-					</span>
-				} else if item.Kind == "exchange_rate" {
-					<span class="text-secondary">
-						{ item.FormattedAmount }
-					</span>
+			} else {
+				<span class="text-secondary" style="font-size: 0.8rem;">{ item.AccountName }</span>
+			}
+		</td>
+	}
+	<!-- Description cell -->
+	<td>
+		<div class="d-flex align-items-center gap-1 flex-wrap">
+			<span class={ templ.KV("fw-medium", true) }>
+				if item.IsTransfer && item.PeerAccountName != "" && !showAccount {
+					{ item.AccountName } → { item.PeerAccountName }
+				} else {
+					{ item.DisplayText }
 				}
-			</div>
-			<!-- Actions -->
-			<div class="col-auto">
-				<button
-					type="button"
-					class="btn btn-ghost-secondary btn-icon"
-					title="View details"
-					data-bs-toggle="modal"
-					data-bs-target={ fmt.Sprintf("#detail-%s", item.ID) }
-				>
-					<i class="ti ti-eye"></i>
-				</button>
-			</div>
+			</span>
+			if item.IsTransfer {
+				<span class="badge bg-teal-lt">Transfer</span>
+			}
+			if item.IsExpectation {
+				<span class={ "badge", fmt.Sprintf("bg-%s-lt", item.StatusColor) }>
+					{ item.StatusLabel }
+				</span>
+			}
+			if item.SeriesID != "" {
+				<span class="badge bg-indigo-lt">
+					<i class="ti ti-refresh me-1"></i>Recurring
+				</span>
+			}
+			if item.HasDiscrepancy {
+				<span class="badge bg-warning-lt" title={ fmt.Sprintf("Computed: %s, Difference: %s", item.DiscrepancyComputed, item.DiscrepancyDifference) }>
+					<i class="ti ti-alert-triangle me-1"></i>Discrepancy
+				</span>
+			}
+			if len(item.Tags) > 0 {
+				for _, tag := range item.Tags {
+					@timelineTag(tag)
+				}
+			}
 		</div>
-	</div>
-	@entryDetailModal(item)
+		<div class="text-secondary" style="font-size: 0.78rem; margin-top: 0.1rem;">
+			if item.Description != "" {
+				<span>{ item.Description }</span>
+				if item.HasDiscrepancy {
+					<span class="mx-1">·</span>
+				}
+			}
+			if item.HasDiscrepancy {
+				<span class="text-warning">computed { item.DiscrepancyComputed }, diff { item.DiscrepancyDifference }</span>
+			}
+		</div>
+	</td>
+	<!-- Balance cell (placeholder) -->
+	<td style="white-space: nowrap; color: var(--tblr-secondary); font-size: 0.8rem;">
+		—
+	</td>
+	<!-- Amount cell -->
+	<td style="white-space: nowrap; text-align: right;">
+		if item.Kind == "transaction" || item.Kind == "balance_assertion" {
+			<span class={ "fw-semibold", item.AmountClass }>
+				{ item.FormattedAmount }
+			</span>
+		} else if item.Kind == "exchange_rate" {
+			<span class="text-secondary" style="font-size: 0.8rem;">
+				{ item.FormattedAmount }
+			</span>
+		}
+	</td>
+	<!-- Actions cell -->
+	<td style="white-space: nowrap;">
+		<button
+			type="button"
+			class="btn btn-ghost-secondary btn-icon btn-sm"
+			title="View details"
+			data-bs-toggle="modal"
+			data-bs-target={ fmt.Sprintf("#detail-%s", item.ID) }
+		>
+			<i class="ti ti-eye"></i>
+		</button>
+	</td>
 }
 
 func getAvatarClass(item TimelineItemView) string {
@@ -365,8 +361,10 @@ templ timelineTag(tag TimelineTagView) {
 
 // TimelineItemPartial renders a single timeline item wrapped in an identifiable div.
 // Used by the /partials/entry/:id endpoint for real-time DOM replacement.
+// Note: rendered as a table row; the caller must ensure it's inside a <tbody>.
 templ TimelineItemPartial(item TimelineItemView) {
-	<div id={ fmt.Sprintf("entry-%s", item.ID) }>
-		@timelineItem(item)
-	</div>
+	<tr id={ fmt.Sprintf("entry-%s", item.ID) } class={ templ.KV("table-info", item.IsExpectation) }>
+		@timelineItemCells(item, item.FullDate, true)
+	</tr>
+	@entryDetailModal(item)
 }
