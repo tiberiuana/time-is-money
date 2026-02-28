@@ -50,3 +50,6 @@ tags
 .history
 .ionide
 
+
+# Temporary build files (air, templ)
+tmp/

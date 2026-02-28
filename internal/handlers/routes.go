@@ -6,6 +6,9 @@ import (
 
 // RegisterRoutes sets up all application routes.
 func RegisterRoutes(se *core.ServeEvent) {
+	// Register global middleware for HTML error pages on browser requests
+	se.Router.BindFunc(errorPageMiddleware)
+
 	registerStaticRoutes(se)
 	registerAuthRoutes(se)
 	registerTeamRoutes(se)

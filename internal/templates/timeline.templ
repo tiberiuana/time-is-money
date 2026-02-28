@@ -231,11 +231,13 @@ templ timelineGroupRowsSingleAccount(group TimelineGroupView) {
 
 templ timelineItemCells(item TimelineItemView, dateLabel string, showAccount bool) {
 	<!-- Date cell -->
-	<td style="white-space: nowrap;">
-		<div style="font-weight: 500;">{ dateLabel }</div>
-		if item.Date != "" && item.Date != "00:00" {
-			<div style="font-size: 0.75rem; color: var(--tblr-secondary);">{ item.Date }</div>
-		}
+	<td style="white-space: nowrap;" class="pr-4">
+		<div style="font-weight: 500;">
+			{ dateLabel }
+			if item.Date != "" && item.Date != "00:00" {
+				<span style="font-size: 0.75rem; color: var(--tblr-secondary);">{ item.Date }</span>
+			}
+		</div>
 	</td>
 	<!-- Account cell (only when showAccount) -->
 	if showAccount {

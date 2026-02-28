@@ -1,0 +1,48 @@
+package templates
+
+import "fmt"
+
+// ErrorData holds data for error pages.
+type ErrorData struct {
+	Code    int
+	Title   string
+	Message string
+}
+
+templ ErrorPage(data ErrorData) {
+	<!doctype html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<title>{ data.Title } - Time is Money</title>
+			<link rel="stylesheet" href="/assets/lib/tabler/tabler.min.css"/>
+			<link rel="stylesheet" href="/assets/css/tabler-icons.min.css"/>
+		</head>
+		<body class="d-flex flex-column bg-body-tertiary">
+			<div class="page page-center">
+				<div class="container container-tight py-4">
+					<div class="text-center">
+						<div class="mb-3">
+							if data.Code == 404 {
+								<i class="ti ti-ghost text-secondary" style="font-size: 5rem;"></i>
+							} else {
+								<i class="ti ti-alert-triangle text-danger" style="font-size: 5rem;"></i>
+							}
+						</div>
+						<h1 class="display-1 fw-bold text-secondary">{ fmt.Sprintf("%d", data.Code) }</h1>
+						<h2 class="mb-3">{ data.Title }</h2>
+						<p class="text-secondary mb-4">{ data.Message }</p>
+						<a href="/dashboard" class="btn btn-primary me-2">
+							<i class="ti ti-home me-2"></i>Go to Dashboard
+						</a>
+						<a href="javascript:history.back()" class="btn btn-outline-secondary">
+							<i class="ti ti-arrow-left me-2"></i>Go Back
+						</a>
+					</div>
+				</div>
+			</div>
+			<script src="/assets/lib/tabler/tabler.min.js"></script>
+		</body>
+	</html>
+}

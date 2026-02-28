@@ -2,12 +2,53 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"time-is-money/internal/services"
 	"time-is-money/internal/templates"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
 )
+
+// renderErrorPage renders a user-friendly HTML error page.
+func renderErrorPage(e *core.RequestEvent, code int, title, message string) error {
+	html, err := templates.Render(templates.ErrorPage(templates.ErrorData{
+		Code:    code,
+		Title:   title,
+		Message: message,
+	}))
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	return e.HTML(code, html)
+}
+
+// errorPageMiddleware intercepts API errors on browser requests and renders HTML error pages.
+// Uses e.Next() pattern required by se.Router.BindFunc.
+func errorPageMiddleware(e *core.RequestEvent) error {
+	err := e.Next()
+	if err == nil {
+		return nil
+	}
+	// Only intercept HTML browser requests, not API/HTMX partial requests
+	accept := e.Request.Header.Get("Accept")
+	hxRequest := e.Request.Header.Get("HX-Request")
+	if hxRequest != "" || !strings.Contains(accept, "text/html") {
+		return err
+	}
+	apiErr := router.ToApiError(err)
+	switch apiErr.Status {
+	case http.StatusNotFound:
+		return renderErrorPage(e, 404, "Page Not Found", "The page you're looking for doesn't exist or has been moved.")
+	case http.StatusForbidden:
+		return renderErrorPage(e, 403, "Access Denied", "You don't have permission to access this resource.")
+	case http.StatusInternalServerError:
+		return renderErrorPage(e, 500, "Something Went Wrong", "An unexpected error occurred. Please try again later.")
+	default:
+		return err
+	}
+}
 
 func registerPageRoutes(se *core.ServeEvent) {
 	// Root redirects to dashboard (which will redirect to login/teams if needed)
@@ -21,6 +62,11 @@ func registerPageRoutes(se *core.ServeEvent) {
 	// Legacy home page redirect
 	se.Router.GET("/home", func(e *core.RequestEvent) error {
 		return e.Redirect(http.StatusFound, "/dashboard")
+	})
+
+	// Health check endpoint for monitoring
+	se.Router.GET("/health", func(e *core.RequestEvent) error {
+		return e.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
 
 	se.Router.GET("/test", func(e *core.RequestEvent) error {

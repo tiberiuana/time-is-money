@@ -135,3 +135,13 @@
   // Start the SSE connection
   connect();
 })();
+
+// Disable submit buttons on form submission to prevent double-submits.
+document.addEventListener('submit', function (e) {
+  const form = e.target;
+  const btn = form.querySelector('button[type="submit"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.style.opacity = '0.65';
+  }
+});
